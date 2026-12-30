@@ -278,6 +278,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 			ns.StartOptions()
 			ns.StartSkin()
 			ns.CreateMinimapButton()
+		ns.CreateBroker()
 		end
 	elseif event == "PLAYER_LOGIN" then
 		me = UnitGUID("player")

@@ -5,6 +5,10 @@
 --   isHidden     whether to leave the setting out
 local _, ns = ...
 
+local function Hidden()
+	return true
+end
+
 ns.settings = {
 	{
 		key = "countMoney",
@@ -28,6 +32,16 @@ ns.settings = {
 			ns.UpdateMinimapButton()
 		end,
 	},
+	{
+		key = "worldMap",
+		default = true,
+		label = "Route on the world map",
+		explanation = "Shows your route, with a small box to choose what you see, on the game's own map.",
+	},
+	-- These have their switches where the route is shown.
+	{ key = "worldMapRoute", default = true, isHidden = Hidden },
+	{ key = "routeEnemies", default = true, isHidden = Hidden },
+	{ key = "routeSpots", default = false, isHidden = Hidden },
 	{
 		key = "matchEllesmereUI",
 		default = true,

@@ -19,9 +19,11 @@ SlashCmdList.FARMSCOUT = function(message)
 		ns.FinishSession()
 	elseif command == "pause" then
 		ns.TogglePause()
+	elseif command == "route" then
+		ns.Open("route")
 	elseif command:find("option", 1, true) then
 		ns.ToggleOptions()
 	else
-		ns.Print("/farmscout opens the window. Also: start, pause, stop and options.")
+		ns.Print("/farmscout opens the window. Also: start, pause, stop, route and options.")
 	end
 end

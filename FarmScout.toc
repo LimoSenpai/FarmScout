@@ -9,6 +9,9 @@
 ## SavedVariables: FarmScoutDB
 ## OptionalDeps: MarketKeeper, EllesmereUI, LimoUI
 
+Libs\LibStub.lua
+Libs\CallbackHandler-1.0.lua
+Libs\LibDataBroker-1.1.lua
 Settings.lua
 Prices.lua
 Knowledge.lua
@@ -20,4 +23,9 @@ Skin.lua
 Window.lua
 Options.lua
 Minimap.lua
+Broker.lua
+Route.lua
+RouteView.lua
+RouteTab.lua
+WorldMap.lua
 Commands.lua
