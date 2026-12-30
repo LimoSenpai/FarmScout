@@ -1,5 +1,6 @@
 -- The farm HUD: the map around the character, the numbers of the session below it
--- and the latest loot below that. Nothing in it takes the mouse.
+-- and the latest loot below that. Only the strip with the numbers takes the mouse:
+-- it can be dragged, opens the window and has the button that closes the HUD.
 --
 --   ns.ToggleHud()    opens or closes it
 --   ns.IsHudShown()
@@ -21,14 +22,21 @@ local function IsSecret(value)
 end
 
 local function MapOptions()
-	return math.floor(UIParent:GetHeight() * ns.GetSetting("hudSize") / 100),
+	return math.floor(UIParent:GetHeight() * ns.GetSetting("hudMapSize") / 100),
 		ns.GetSetting("hudMapOpacity") / 100, ns.GetSetting("hudRotate")
 end
 
--- A little above the middle, which leaves room for the numbers over the action bars.
+-- The camera shows the character a little below the middle of the screen.
 local function SetHudSize(size)
 	hud:SetSize(size, size)
-	hud:SetPoint("CENTER", 0, math.floor(UIParent:GetHeight() * 0.08))
+	hud:SetPoint("CENTER", 0, -math.floor(UIParent:GetHeight() * 0.025))
+end
+
+-- Below the map, or where the player dragged it.
+local function PlaceStrip()
+	local place = ns.db.hudStrip or { x = 0, y = -8 }
+	hud.strip:ClearAllPoints()
+	hud.strip:SetPoint("TOP", hud, "BOTTOM", place.x, place.y)
 end
 
 local function UpdateRoute(mapID)
@@ -106,7 +114,7 @@ local function ShowMessage()
 			text = text .. "   " .. ns.Money(latest.price * latest.count)
 		end
 	elseif not ns.IsRunning() then
-		text = "No session is running. Start one in the window or with /farmscout start"
+		text = "No session is running. Click the numbers to open the window"
 	elseif not route then
 		text = "New area: your route appears here once you have gathered a few times"
 	end
@@ -116,7 +124,7 @@ local function ShowMessage()
 		hud.icon:SetTexture(icon)
 	end
 	-- Together with its icon the text is centered.
-	hud.message:SetPoint("TOP", hud.strip, "BOTTOM", icon and 15 or 0, -12)
+	hud.message:SetPoint("TOP", hud.strip, "BOTTOM", icon and 15 or 0, -8)
 end
 
 local function UpdateNumbers()
@@ -195,12 +203,40 @@ local function Build()
 		end
 	end
 
-	hud.strip = CreateFrame("Frame", nil, hud, "BackdropTemplate")
+	hud.strip = CreateFrame("Button", nil, hud, "BackdropTemplate")
 	hud.strip:SetSize(STRIP_WIDTH, STRIP_HEIGHT)
-	hud.strip:SetPoint("TOP", hud, "BOTTOM", 0, -16)
+	hud.strip:SetFrameStrata("LOW") -- Above the map, so that it gets the clicks
+	hud.strip:SetClampedToScreen(true)
+	hud.strip:SetMovable(true)
+	hud.strip:RegisterForDrag("LeftButton")
+	hud.strip:SetScript("OnDragStart", function(self)
+		GameTooltip:Hide()
+		self:StartMoving()
+	end)
+	hud.strip:SetScript("OnDragStop", function(self)
+		self:StopMovingOrSizing()
+		self:SetUserPlaced(false) -- We remember the place ourselves
+		local x = self:GetCenter()
+		local middle = hud:GetCenter()
+		ns.db.hudStrip = { x = x - middle, y = self:GetTop() - hud:GetBottom() }
+		PlaceStrip()
+	end)
+	hud.strip:SetScript("OnClick", function()
+		ns.Toggle()
+	end)
+	ns.UI.Tooltip(hud.strip, "FarmScout", "Click: open or close the window. Drag: move this strip.")
+	PlaceStrip()
+	hud.close = CreateFrame("Button", nil, hud.strip, "UIPanelCloseButton")
+	hud.close:SetSize(22, 22)
+	hud.close:SetPoint("TOPRIGHT", -3, -3)
+	hud.close:SetScript("OnClick", function()
+		ns.ToggleHud()
+	end)
+	ns.UI.Tooltip(hud.close, "Close the map HUD")
+	ns.Style("closeButtons", hud.close)
 	hud.rate = AddNumber("Gold per hour", "TOPLEFT", 20, "GameFontNormalHuge")
 	hud.value = AddNumber("This session", "TOP", -40, "GameFontHighlightLarge")
-	hud.time, hud.timeLabel = AddNumber("Time", "TOP", 140, "GameFontHighlightLarge")
+	hud.time, hud.timeLabel = AddNumber("Time", "TOP", 120, "GameFontHighlightLarge")
 
 	hud.message = hud:CreateFontString(nil, "ARTWORK", "GameFontHighlightMedium")
 	hud.message:SetShadowOffset(1, -1)

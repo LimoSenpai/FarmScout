@@ -20,6 +20,8 @@ For the best spots, each map is divided into areas of 10% of its width and heigh
 
 The map HUD is the game's own minimap, moved around your character while the HUD is open and put back when you close it. So the normal minimap and its buttons are gone meanwhile. Herbs and ore show up if you track them, with the game's own icons.
 
+Close it with the X on the strip with the numbers. Click that strip to open the window, or drag it somewhere else.
+
 The dashed route goes round the places where you gathered with FarmScout, once there are three on a map. The HUD doesn't open in instances, and it closes when you enter one. It can't be open together with FarmHud.
 
 ## Tests

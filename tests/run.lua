@@ -97,6 +97,8 @@ function Region:GetHeight() return 200 end
 function Region:GetFrameLevel() return 1 end
 function Region:GetLeft() return 5 end
 function Region:GetTop() return 6 end
+function Region:GetBottom() return 100 end
+function Region:GetCenter() return self.center or 50, 50 end
 function Region:CreateTexture() return New(self) end
 function Region:CreateFontString() return New(self) end
 local named, tickers = {}, {}
@@ -381,6 +383,11 @@ fighting = false; Fire("PLAYER_REGEN_ENABLED"); CheckReturned("closed after the 
 slash("hud"); instance = true; Fire("PLAYER_ENTERING_WORLD"); CheckReturned("closed in an instance")
 slash("hud"); CheckReturned("not opened in an instance"); instance = false
 slash("hud"); Fire("PLAYER_LOGOUT"); Same(cvars.rotateMinimap, "0", "logout"); slash("hud"); CheckReturned("closed")
+slash("hud"); hud.strip.center = 80; hud.strip.scripts.OnDragStop(hud.strip)
+local place = hud.strip.anchors[1]
+Same(#hud.strip.anchors, 1, "one place"); Same(place[4], 30, "strip x"); Same(place[5], -94, "strip y")
+hud.strip.scripts.OnClick(hud.strip); Same(named.FarmScoutWindow:IsShown(), true, "strip opens the window")
+hud.close.scripts.OnClick(hud.close); CheckReturned("closed with the X"); Same(hud:IsShown(), false, "HUD hidden")
 FarmHud = New(); slash("hud"); CheckReturned("not with FarmHud"); FarmHud = nil
 
 -- EllesmereUI puts the map back under its own parent at once. Cut to size, that parent grows too
@@ -391,6 +398,6 @@ Minimap.parent = holder
 local guarded = Minimap.SetParent
 Minimap.SetParent = function(self) guarded(self, holder) end
 slash("hud"); Same(ns.IsHudShown(), true, "opens beside EllesmereUI")
-Same(Minimap.anchors[#Minimap.anchors][2], named.FarmScoutHud, "still moved"); Same(holder.size[1], 110, "holder grows")
+Same(Minimap.anchors[#Minimap.anchors][2], named.FarmScoutHud, "still moved"); Same(holder.size[1], 90, "holder grows")
 slash("hud"); Same(holder.size[1], 140, "holder shrinks"); Same(Minimap.anchors[1][4], -3, "moved back")
 realPrint("All tests passed")

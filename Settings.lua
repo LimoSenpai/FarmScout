@@ -29,8 +29,8 @@ ns.settings = {
 		end,
 	},
 	{
-		key = "hudSize",
-		default = 55,
+		key = "hudMapSize",
+		default = 45,
 		choices = { 35, 45, 55, 65, 75 },
 		label = "Map HUD: size",
 		explanation = "How much of the screen's height the map takes, in percent.",
