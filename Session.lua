@@ -196,6 +196,7 @@ function ns.Summarize(session)
 	local value = money
 	local items = {}
 	local hasVendorPrices, hasMarketPrices = false, false
+	local knowledge = 0
 	for _, item in pairs(session.items) do
 		local price, source = item.price, item.source
 		if not price then
@@ -205,6 +206,9 @@ function ns.Summarize(session)
 		value = value + total
 		hasVendorPrices = hasVendorPrices or source == "vendor"
 		hasMarketPrices = hasMarketPrices or source == "market"
+		if ns.IsKnowledgeItem(item.id, item.link) then
+			knowledge = knowledge + item.count
+		end
 		table.insert(items, {
 			id = item.id,
 			link = item.link,
@@ -242,6 +246,7 @@ function ns.Summarize(session)
 		-- The first seconds would give absurd rates, so a session counts as a minute at least.
 		goldPerHour = math.floor(value * 3600 / math.max(seconds, 60)),
 		items = items,
+		knowledge = knowledge, -- How many items that teach profession knowledge
 		hasVendorPrices = hasVendorPrices,
 		hasMarketPrices = hasMarketPrices,
 	}
@@ -266,6 +271,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 			db.history = db.history or {}
 			db.spots = db.spots or {} -- Per map
 			db.areas = db.areas or {} -- Per map, see Areas.lua
+			db.fights = db.fights or {} -- Per map, see Fights.lua
 			db.minimapAngle = db.minimapAngle or 215 -- Degrees, counterclockwise from the right
 			ns.db = db
 			ns.StartSettings()

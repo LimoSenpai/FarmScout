@@ -121,6 +121,10 @@ C_ClassColor = { GetClassColor = function(class, extra)
 	assert(class == "PRIEST" and extra == nil, "class color")
 	return { GetRGB = function() return 1, 1, 1 end, WrapTextInColorCode = function(_, text) return text end }
 end }
+GetLocale = function() return "enUS" end
+C_TooltipInfo = { GetHyperlink = function(link)
+	return { lines = { { leftText = "Thing" }, { leftText = link:find("item:30:") and "Use: Study to increase your Midnight Mining Knowledge by 3." or "" } } }
+end }
 BreakUpLargeNumbers = function(n) return tostring(n) end
 date = os.date
 hooksecurefunc = function(object, name, hook)
@@ -267,6 +271,15 @@ position = { 0.95, 0.95 }; Farm(700); position = { 0.52, 0.38 }; Farm(200)
 Same(Area().visits, 2, "visits"); Same(Area().seconds, 300, "time over two visits")
 Same(Area().goldPerHour, 2400, "area rate"); Same(ns.GetBestAreas()[1].x, 52, "best first")
 Same(ns.GetSession().mapID, 7, "zone")
+
+-- Knowledge items, known by number or by their tooltip, and fights
+position = nil
+for _, id in ipairs({ 30, 237506, 237506 }) do Fire("CHAT_MSG_LOOT", "Ihr erhaltet Beute: " .. Link(id) .. ".") end
+Same(ns.GetSession().knowledge, 3, "knowledge items")
+position = { 0.6, 0.7 }; Fire("PLAYER_REGEN_DISABLED"); Fire("PLAYER_REGEN_DISABLED")
+Same(ns.GetFights(7)["60:70"].count, 2, "fights")
+slash("pause"); Fire("PLAYER_REGEN_DISABLED"); slash("pause"); Same(ns.GetFights(7)["60:70"].count, 2, "no fights while paused")
+position = { 0.52, 0.38 }
 
 -- The window: every tab and side panel, with loot, without, and after a click
 now = now + 1; slash("")

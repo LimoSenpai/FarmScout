@@ -463,7 +463,7 @@ tabs.spots = {
 			entries = entries,
 			note = (area.visits == 1 and "One visit" or ("Average of %d visits"):format(area.visits))
 				.. ", last on " .. date("%d %B", area.last)
-				.. (area.goldPerHour and "" or ". Gold per hour shows after 5 minutes here."),
+				.. (area.goldPerHour and "" or ". Gold per hour shows after 3 minutes here."),
 		}
 	end,
 }
@@ -510,7 +510,8 @@ tabs.history = {
 			title = Day(session.startedAt) .. ", " .. date("%H:%M", session.startedAt),
 			header = "Loot",
 			entries = SessionEntries(session, true),
-			note = name .. " – " .. session.realm,
+			note = name .. " – " .. session.realm
+				.. (session.knowledge > 0 and "\nKnowledge items: " .. session.knowledge or ""),
 		}
 	end,
 }
@@ -586,6 +587,7 @@ local function PaintNumbers()
 	window.value:SetText(ns.Money(session and session.value or 0))
 	window.time:SetText(ns.Duration(session and session.seconds or 0))
 	window.gathered:SetText(BreakUpLargeNumbers(gathered))
+	window.knowledge:SetText(session and session.knowledge or 0)
 end
 
 local function Build()
@@ -619,6 +621,7 @@ local function Build()
 	window.value = CreateNumber(184, "Session value", "GameFontHighlightLarge")
 	window.time = CreateNumber(334, "Time", "GameFontHighlightLarge")
 	window.gathered = CreateNumber(444, "Gathered", "GameFontHighlightLarge")
+	window.knowledge = CreateNumber(544, "Knowledge items", "GameFontHighlightLarge")
 	window.state = UI.Text(window, "GameFontHighlight", "RIGHT")
 	window.state:SetPoint("TOPRIGHT", -14, -34)
 	window.state:SetTextColor(unpack(GRAY))
