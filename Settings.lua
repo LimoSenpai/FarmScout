@@ -1,5 +1,7 @@
 -- The settings as plain data. The options window and LimoUI list them from here.
+--   group        the box it is in: the key of one of ns.settingGroups
 --   choices      the values to pick from; without it, the setting is on or off
+--   names        what the choices are called, if they need a name
 --   apply        runs after a change
 --   needsReload  the change only shows after a reload
 --   isHidden     whether to leave the setting out
@@ -9,88 +11,112 @@ local function Hidden()
 	return true
 end
 
+-- In the order of the LimoUI page. Our own window has two columns of boxes.
+ns.settingGroups = {
+	{ key = "button", title = "FarmScout button", column = 1 },
+	{ key = "sessions", title = "Sessions", column = 1 },
+	{ key = "hud", title = "Map HUD", column = 2 },
+	{ key = "windows", title = "Windows and world map", column = 1 },
+}
+
 ns.settings = {
 	{
+		key = "minimapButton",
+		group = "button",
+		default = true,
+		label = "Show a minimap button",
+		explanation = "Click it to open FarmScout, and drag it to move it.",
+		apply = function()
+			ns.UpdateMinimapButton()
+		end,
+	},
+	{
+		key = "rightClick",
+		group = "button",
+		default = "hud",
+		choices = { "hud", "options" },
+		names = { hud = "Map HUD", options = "Options" },
+		label = "Right-click opens",
+		explanation = "What a right-click on the minimap button, or on FarmScout in a data broker display, opens and closes.",
+	},
+	{
 		key = "countMoney",
+		group = "sessions",
 		default = true,
 		label = "Count looted gold",
 		explanation = "Adds the money you loot to the value of a session.",
 	},
 	{
 		key = "historySize",
+		group = "sessions",
 		default = 200,
 		choices = { 50, 100, 200, 500 },
 		label = "Sessions to keep",
 		explanation = "The oldest finished sessions are removed beyond this number.",
 	},
 	{
-		key = "minimapButton",
-		default = true,
-		label = "Show a minimap button",
-		explanation = "Click it to open FarmScout, right-click it for these options, and drag it to move it.",
-		apply = function()
-			ns.UpdateMinimapButton()
-		end,
-	},
-	{
 		key = "hudMapSize",
+		group = "hud",
 		default = 45,
 		choices = { 35, 45, 55, 65, 75 },
-		label = "Map HUD: size",
+		label = "Map size",
 		explanation = "How much of the screen's height the map takes, in percent.",
 	},
 	{
 		key = "hudMapOpacity",
+		group = "hud",
 		default = 35,
 		choices = { 0, 20, 35, 50, 75, 100 },
-		label = "Map HUD: terrain opacity",
+		label = "Terrain opacity",
 		explanation = "How clearly the land on the map shows, in percent. At 0 you only see the icons and lines. Herbs and ore always stay bright.",
 	},
 	{
 		key = "hudIconSize",
+		group = "hud",
 		default = 100,
 		choices = { 50, 75, 100, 125, 150, 200 },
-		label = "Map HUD: icon size",
+		label = "Icon size",
 		explanation = "The size of herbs, ore and your arrow, in percent of their size on your minimap.",
 	},
 	{
-		key = "hudTrail",
+		key = "hudRotate",
+		group = "hud",
 		default = true,
-		label = "Map HUD: trail",
+		label = "Turn the map with you",
+		explanation = "What is ahead of you is at the top. Otherwise north is.",
+	},
+	{
+		key = "hudTrail",
+		group = "hud",
+		default = true,
+		label = "Show your trail",
 		explanation = "A line shows where you have been while the HUD was open.",
 	},
 	{
 		key = "hudRings",
+		group = "hud",
 		default = true,
-		label = "Map HUD: distance rings",
+		label = "Show distance rings",
 		explanation = "Thin rings at 50, 100 and 200 yards around you.",
 	},
 	{
 		key = "hudNodeRange",
+		group = "hud",
 		default = 155,
 		choices = { 0, 90, 115, 155 },
-		label = "Map HUD: herb and ore range",
+		label = "Herb and ore range",
 		explanation = "A colored ring at the distance where herbs and ore show up, in yards. It is about 155 in newer zones, 115 on the Dragon Isles and 90 in older ones. 0 hides it.",
 	},
 	{
-		key = "hudRotate",
-		default = true,
-		label = "Map HUD: turn with you",
-		explanation = "What is ahead of you is at the top. Otherwise north is.",
-	},
-	{
 		key = "worldMap",
+		group = "windows",
 		default = true,
 		label = "Route on the world map",
 		explanation = "Shows your route on the game's own map. A button beside the map has a menu for what you see.",
 	},
-	-- These have their switches where the route is shown.
-	{ key = "worldMapRoute", default = true, isHidden = Hidden },
-	{ key = "routeEnemies", default = true, isHidden = Hidden },
-	{ key = "worldMapSpots", default = false, isHidden = Hidden },
-	{ key = "routeSpots", default = false, isHidden = Hidden },
 	{
 		key = "matchEllesmereUI",
+		group = "windows",
 		default = true,
 		needsReload = true, -- EllesmereUI can't take its look off again
 		label = "Match EllesmereUI",
@@ -99,6 +125,11 @@ ns.settings = {
 			return not (EllesmereUI and EllesmereUI.RegisterSkin)
 		end,
 	},
+	-- These have their switches where the route is shown.
+	{ key = "worldMapRoute", default = true, isHidden = Hidden },
+	{ key = "routeEnemies", default = true, isHidden = Hidden },
+	{ key = "worldMapSpots", default = false, isHidden = Hidden },
+	{ key = "routeSpots", default = false, isHidden = Hidden },
 }
 
 function ns.GetSetting(key)

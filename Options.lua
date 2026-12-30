@@ -2,8 +2,17 @@
 local _, ns = ...
 
 local UI = ns.UI
-local ROW_HEIGHT = 30
+local MARGIN, TOP, GAP = 10, 34, 10 -- Around and between the boxes
+local COLUMN_WIDTH, TITLE_HEIGHT, ROW_HEIGHT = 330, 32, 30
 local options -- Made when it is first opened
+local NEWS = {
+	label = "What's new",
+	explanation = "The release notes.",
+	button = "Release notes",
+	onClick = function()
+		ns.ToggleNews()
+	end,
+}
 local atLogin = {} -- The values that needsReload settings started with
 
 StaticPopupDialogs.FARMSCOUT_RELOAD = {
@@ -19,12 +28,16 @@ StaticPopupDialogs.FARMSCOUT_RELOAD = {
 	preferredIndex = 3,
 }
 
-local function Visible()
+-- The settings of a group that are not hidden. The release notes come last.
+local function Visible(group)
 	local list = {}
 	for _, setting in ipairs(ns.settings) do
-		if not (setting.isHidden and setting.isHidden()) then
+		if setting.group == group.key and not (setting.isHidden and setting.isHidden()) then
 			table.insert(list, setting)
 		end
+	end
+	if ns.hasNews and group == ns.settingGroups[#ns.settingGroups] then
+		table.insert(list, NEWS)
 	end
 	return list
 end
@@ -84,9 +97,10 @@ UI.Switch = CreateSwitch
 local function CreateChoice(parent, setting)
 	local button
 	local function Paint()
-		button:SetText(ns.GetSetting(setting.key))
+		local value = ns.GetSetting(setting.key)
+		button:SetText(setting.names and setting.names[value] or value)
 	end
-	button = UI.Button(parent, "", 60, function()
+	button = UI.Button(parent, "", setting.names and 90 or 60, function()
 		local index = 0
 		for i, value in ipairs(setting.choices) do
 			if value == ns.GetSetting(setting.key) then
@@ -101,29 +115,55 @@ local function CreateChoice(parent, setting)
 	return button
 end
 
-local function Build()
-	local list = Visible()
-	options = UI.Window("FarmScoutOptions", "FarmScout options", "DIALOG", 100)
-	options:Hide()
-	options:SetSize(340, 60 + #list * ROW_HEIGHT)
-	options:SetPoint("CENTER")
-	local pane = UI.Pane(options)
-	pane:SetPoint("TOPLEFT", 8, -34)
-	pane:SetPoint("BOTTOMRIGHT", -8, 10)
-
-	for index, setting in ipairs(list) do
-		local row = CreateFrame("Frame", nil, pane)
-		row:SetPoint("TOPLEFT", 1, -8 - (index - 1) * ROW_HEIGHT)
-		row:SetPoint("TOPRIGHT", -1, -8 - (index - 1) * ROW_HEIGHT)
-		row:SetHeight(ROW_HEIGHT)
-		row:EnableMouse(true)
-		local name = UI.Text(row, "GameFontHighlight")
-		name:SetPoint("LEFT", 10, 0)
-		name:SetText(setting.label)
-		UI.Tooltip(row, setting.label, setting.explanation)
-		local control = (setting.choices and CreateChoice or CreateSwitch)(row, setting)
-		control:SetPoint("RIGHT", -10, 0)
+local function AddRow(box, index, setting)
+	local row = CreateFrame("Frame", nil, box)
+	row:SetPoint("TOPLEFT", 1, -TITLE_HEIGHT - (index - 1) * ROW_HEIGHT)
+	row:SetPoint("TOPRIGHT", -1, -TITLE_HEIGHT - (index - 1) * ROW_HEIGHT)
+	row:SetHeight(ROW_HEIGHT)
+	row:EnableMouse(true)
+	local name = UI.Text(row, "GameFontHighlight")
+	name:SetPoint("LEFT", 10, 0)
+	name:SetText(setting.label)
+	UI.Tooltip(row, setting.label, setting.explanation)
+	local control
+	if setting.button then
+		control = UI.Button(row, setting.button, 110, setting.onClick)
+	else
+		control = (setting.choices and CreateChoice or CreateSwitch)(row, setting)
 	end
+	control:SetPoint("RIGHT", -10, 0)
+end
+
+-- Returns the height of the box.
+local function AddGroup(group, x, y)
+	local list = Visible(group)
+	local height = TITLE_HEIGHT + #list * ROW_HEIGHT + 6
+	local box = UI.Pane(options)
+	box:SetPoint("TOPLEFT", x, -y)
+	box:SetSize(COLUMN_WIDTH, height)
+	local title = UI.Text(box, "GameFontNormal")
+	title:SetPoint("LEFT", box, "TOPLEFT", 11, -TITLE_HEIGHT / 2)
+	title:SetText(group.title)
+	ns.WithAccent(function(r, g, b)
+		title:SetTextColor(r, g, b)
+	end)
+	for index, setting in ipairs(list) do
+		AddRow(box, index, setting)
+	end
+	return height
+end
+
+local function Build()
+	options = UI.Window("FarmScoutOptions", "FarmScout options", "DIALOG", 200)
+	options:Hide()
+	options:SetPoint("CENTER")
+	local bottoms = { TOP, TOP } -- Of each column
+	for _, group in ipairs(ns.settingGroups) do
+		local column = group.column
+		local x = MARGIN + (column - 1) * (COLUMN_WIDTH + GAP)
+		bottoms[column] = bottoms[column] + AddGroup(group, x, bottoms[column]) + GAP
+	end
+	options:SetSize(2 * COLUMN_WIDTH + GAP + 2 * MARGIN, math.max(bottoms[1], bottoms[2]) - GAP + MARGIN)
 end
 
 function ns.ToggleOptions()
@@ -147,25 +187,26 @@ function ns.StartOptions()
 end
 
 -- LimoUI reads this table, if it is installed.
-local function DescribeForLimoUI()
+local function DescribeForLimoUI(group)
 	local list = {}
-	for _, setting in ipairs(Visible()) do
-		local entry = {
-			type = setting.choices and "choice" or "switch",
-			name = setting.label,
-			tooltip = setting.explanation,
-			reload = setting.needsReload,
-			get = function()
+	for _, setting in ipairs(Visible(group)) do
+		local entry = { name = setting.label, tooltip = setting.explanation }
+		if setting.button then
+			entry.type, entry.text, entry.onClick = "button", setting.button, setting.onClick
+		else
+			entry.type = setting.choices and "choice" or "switch"
+			entry.reload = setting.needsReload
+			entry.get = function()
 				return ns.GetSetting(setting.key)
-			end,
-			set = function(value)
+			end
+			entry.set = function(value)
 				ns.SetSetting(setting.key, value)
-			end,
-		}
+			end
+		end
 		if setting.choices then
 			entry.choices = {}
 			for _, value in ipairs(setting.choices) do
-				table.insert(entry.choices, { value, tostring(value) })
+				table.insert(entry.choices, { value, setting.names and setting.names[value] or tostring(value) })
 			end
 		end
 		table.insert(list, entry)
@@ -173,10 +214,15 @@ local function DescribeForLimoUI()
 	return list
 end
 
+local pageGroups = {}
+for i, group in ipairs(ns.settingGroups) do
+	pageGroups[i] = { title = group.title, options = DescribeForLimoUI(group) }
+end
+
 LimoUIPages = LimoUIPages or {}
 LimoUIPages.FarmScout = {
 	open = function()
 		ns.Toggle()
 	end,
-	groups = { { title = "FarmScout", options = DescribeForLimoUI() } },
+	groups = pageGroups,
 }

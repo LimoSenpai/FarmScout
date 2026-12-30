@@ -2,10 +2,11 @@
 local _, ns = ...
 
 local WIDTH, HEIGHT, SIDE = 860, 480, 8
-local PANEL_WIDTH = 270
+local PANEL_WIDTH = 290
 local PANE_TOP, FOOTER = 126, 38
 local HEADER_HEIGHT, ROW_HEIGHT = 27, 28
 local PANEL_TITLE, PANEL_NOTE = 32, 44
+local PANEL_BUTTON = 26 -- Room for the button below the note
 local BAR_WIDTH = 110
 
 local HEADER_GRAY = { 0.74, 0.74, 0.74 }
@@ -86,13 +87,13 @@ function UI.Text(parent, font, justify)
 	return ns.Style("text", text)
 end
 
--- Makes a text smaller instead of cutting it off
+-- Makes a text smaller instead of cutting it off. Returns its size, up to 1.
 local function Fit(text, width)
 	text:SetTextScale(1)
 	local needed = text:GetUnboundedStringWidth()
-	if needed > width then
-		text:SetTextScale(math.max(0.5, width / needed))
-	end
+	local scale = needed > width and math.max(0.5, width / needed) or 1
+	text:SetTextScale(scale)
+	return scale
 end
 
 function UI.Tooltip(frame, title, line)
@@ -282,6 +283,11 @@ local function CreateTable(pane, columns, top, bottom)
 		ns.Style("scrollBars", bar)
 	end
 
+	function list:SetBottom(space)
+		bottom = space
+		scroll:SetPoint("BOTTOMRIGHT", -1, bottom + 1)
+	end
+
 	-- entries: what to show in each row. key: what a click picks, cells: the texts,
 	-- icon and link: of an item, bar: 0 to 1.
 	-- width: of the pane, which can change with the side panel.
@@ -298,6 +304,7 @@ local function CreateTable(pane, columns, top, bottom)
 			scroll:SetVerticalScroll(0)
 		end
 
+		local smallest = 1 -- Of the first column, which has one size in all rows
 		for i, entry in ipairs(entries) do
 			local row = self.rows[i]
 			if not row then
@@ -330,10 +337,16 @@ local function CreateTable(pane, columns, top, bottom)
 					elseif nextColumn then
 						limit = width - nextColumn.right - nextColumn.space
 					end
-					Fit(cell, limit - left)
+					local scale = Fit(cell, limit - left)
+					if c == 1 then
+						smallest = math.min(smallest, scale)
+					end
 				end
 			end
 			row:Show()
+		end
+		for i = 1, #entries do
+			self.rows[i].cells[1]:SetTextScale(smallest)
 		end
 		for i = #entries + 1, #self.rows do
 			self.rows[i]:Hide()
@@ -464,6 +477,7 @@ tabs.spots = {
 			title = ("%s %d, %d"):format(ZoneName(area.mapID), area.x, area.y),
 			header = area.goldPerHour and "Per hour here" or "Looted here so far",
 			entries = entries,
+			place = area,
 			note = (area.visits == 1 and "One visit" or ("Average of %d visits"):format(area.visits))
 				.. ", last on " .. date("%d %B", area.last)
 				.. (area.goldPerHour and "" or ". Gold per hour shows after 3 minutes here."),
@@ -560,19 +574,28 @@ local function BuildPanel()
 	ns.Style("closeButtons", close)
 	panel.list = CreateTable(panel, {
 		{ label = "", left = 10 },
-		{ label = "Value", right = 10, space = 95 },
+		{ label = "Value", right = 10, space = 80 },
 	}, PANEL_TITLE, PANEL_NOTE)
 	panel.note = UI.Text(panel)
-	panel.note:SetPoint("LEFT", panel, "BOTTOMLEFT", 10, PANEL_NOTE / 2)
 	panel.note:SetWidth(PANEL_WIDTH - 20)
 	panel.note:SetWordWrap(true)
 	panel.note:SetTextColor(unpack(GRAY))
+	panel.waypoint = UI.Button(panel, "Set waypoint", PANEL_WIDTH - 20, function()
+		local place = panel.place
+		ns.ToggleWaypoint(place.mapID, place.x, place.y)
+		ns.Refresh()
+	end)
+	panel.waypoint:SetPoint("BOTTOM", 0, 8)
+	UI.Tooltip(panel.waypoint, "Waypoint", "Marks this spot on the map and in the world, and shows how far away it is. The game has one waypoint, so this replaces yours.")
 	return panel
 end
 
+local isEnlarged = false
+
+-- Enlarged, it is in the middle of the screen. After that, it goes back to its place.
 local function PlaceWindow()
 	window:ClearAllPoints()
-	if ns.db.left and ns.db.top then
+	if not isEnlarged and ns.db.left and ns.db.top then
 		window:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", ns.db.left, ns.db.top)
 	else
 		window:SetPoint("CENTER")
@@ -600,7 +623,7 @@ local function Build()
 	PlaceWindow()
 	window:SetScript("OnDragStop", function(self)
 		self:StopMovingOrSizing()
-		if self:GetLeft() then
+		if self:GetLeft() and not isEnlarged then
 			ns.db.left, ns.db.top = self:GetLeft(), self:GetTop()
 			PlaceWindow()
 		end
@@ -711,10 +734,14 @@ function ns.Refresh()
 		tab.pane:SetShown(key == currentTab)
 	end
 	local tab, panel = tabs[currentTab], window.panel
+	local width, height = WIDTH, HEIGHT
 	if tab.GetWindowSize then
-		window:SetSize(tab:GetWindowSize())
-	else
-		window:SetSize(WIDTH, HEIGHT)
+		width, height = tab:GetWindowSize()
+	end
+	window:SetSize(width, height)
+	if (width > WIDTH) ~= isEnlarged then
+		isEnlarged = width > WIDTH
+		PlaceWindow()
 	end
 	if tab.Paint then
 		panel:Hide()
@@ -736,6 +763,15 @@ function ns.Refresh()
 		panel.title:SetText(details.title)
 		Fit(panel.title, PANEL_WIDTH - 50)
 		panel.list.labels[1]:SetText(details.header)
+		local place = details.place
+		panel.place = place
+		panel.waypoint:SetShown(place ~= nil)
+		if place then
+			panel.waypoint:SetText(ns.IsWaypointAt(place.mapID, place.x, place.y) and "Remove waypoint" or "Set waypoint")
+		end
+		local space = place and PANEL_BUTTON or 0
+		panel.list:SetBottom(PANEL_NOTE + space)
+		panel.note:SetPoint("LEFT", panel, "BOTTOMLEFT", 10, PANEL_NOTE / 2 + space)
 		panel.list:Show(details.entries, PANEL_WIDTH, nil, "Nothing here.")
 		panel.note:SetText(details.note)
 	end
@@ -791,4 +827,5 @@ end
 ns.OnChange(RefreshSoon)
 local eventFrame = CreateFrame("Frame")
 eventFrame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+eventFrame:RegisterEvent("USER_WAYPOINT_UPDATED")
 eventFrame:SetScript("OnEvent", RefreshSoon)

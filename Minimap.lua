@@ -63,7 +63,11 @@ end
 function ns.LauncherClick(_, mouseButton)
 	GameTooltip:Hide()
 	if mouseButton == "RightButton" then
-		ns.ToggleOptions()
+		if ns.GetSetting("rightClick") == "options" then
+			ns.ToggleOptions()
+		else
+			ns.ToggleHud()
+		end
 	else
 		ns.Toggle()
 	end
@@ -75,7 +79,8 @@ function ns.AddLauncherTooltip(tooltip)
 		tooltip:AddLine(("%s, %s per hour"):format(ns.Duration(session.seconds), ns.Money(session.goldPerHour)), 1, 1, 1)
 	end
 	tooltip:AddLine("Click: open or close the window")
-	tooltip:AddLine("Right-click: open or close the options")
+	tooltip:AddLine(ns.GetSetting("rightClick") == "options" and "Right-click: open or close the options"
+		or "Right-click: open or close the map HUD")
 end
 
 local function onEnter(self)

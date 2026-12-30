@@ -264,6 +264,7 @@ eventFrame:RegisterEvent("PLAYER_LOGOUT")
 eventFrame:SetScript("OnEvent", function(_, event, ...)
 	if event == "ADDON_LOADED" then
 		if ... == addonName then
+			local isNew = FarmScoutDB == nil
 			FarmScoutDB = FarmScoutDB or {}
 			local db = FarmScoutDB
 			db.settings = db.settings or {}
@@ -275,6 +276,9 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 			db.minimapAngle = db.minimapAngle or 215 -- Degrees, counterclockwise from the right
 			ns.db = db
 			ns.StartSettings()
+			if isNew then
+				ns.SkipNews()
+			end
 			ns.StartOptions()
 			ns.StartSkin()
 			ns.CreateMinimapButton()
@@ -282,6 +286,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 		end
 	elseif event == "PLAYER_LOGIN" then
 		me = UnitGUID("player")
+		ns.AnnounceNews()
 		if Current() then
 			if Current().paused then
 				ns.Print("Your farming session is paused. Open it with /farmscout.")

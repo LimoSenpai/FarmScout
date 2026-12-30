@@ -14,16 +14,23 @@ GetRealmName = function() return "Realm" end
 issecretvalue = function() return secret end
 IsFishingLoot = function() return fishing end
 GetLootSourceInfo = function() return lootGUID, 1 end
+local waypoint, tracked
 C_Map = {
 	GetBestMapForUnit = function() return 7 end,
 	GetPlayerMapPosition = function()
 		return position and { GetXY = function() return position[1], position[2] end }
 	end,
 	GetMapInfo = function(id) return { name = "Map " .. id } end,
+	GetUserWaypoint = function() return waypoint end,
+	SetUserWaypoint = function(point) waypoint = point; return true end,
+	ClearUserWaypoint = function() waypoint = nil end,
+	CanSetUserWaypointOnMap = function(id) return id == 7 end,
 	GetMapWorldSize = function(id) if id == 8 then return 3000, 2000 end return 1000, 800 end,
 	GetMapArtLayers = function() return { { layerWidth = 1002, layerHeight = 668, tileWidth = 256, tileHeight = 256 } } end,
 	GetMapArtLayerTextures = function() return { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 } end,
 }
+UiMapPoint = { CreateFromCoordinates = function(id, x, y) return { uiMapID = id, position = { x = x, y = y } } end }
+C_SuperTrack = { SetSuperTrackedUserWaypoint = function(on) tracked = on end }
 C_MapExplorationInfo = { GetExploredMapTextures = function()
 	return { { textureWidth = 300, textureHeight = 200, offsetX = 10, offsetY = 20, fileDataIDs = { 13, 14 } } }
 end }
@@ -44,10 +51,10 @@ C_Item = {
 -- anchors, and ignores the rest. A method the game doesn't have goes unnoticed here.
 local Region, lines, textures = {}, {}, {}
 local function New(parent)
-	return setmetatable({ events = {}, scripts = {}, shown = true, parent = parent }, {
+	return setmetatable({ events = {}, scripts = {}, isShown = true, parent = parent }, {
 		__index = function(_, key)
 			if Region[key] then return Region[key] end
-			if type(key) == "string" and key:match("^%u") and not ({ ScrollBar = 1, NineSlice = 1, Bg = 1, PortraitContainer = 1, TitleContainer = 1 })[key] then
+			if type(key) == "string" and key:match("^%u") and not ({ ScrollBar = 1, NineSlice = 1, Bg = 1, PortraitContainer = 1, TitleContainer = 1, NewBox = 1, CloseButton = 1 })[key] then
 				return function() end
 			end
 		end,
@@ -59,13 +66,17 @@ function Region:HookScript(name, f) self.scripts[name] = f end
 function Region:GetScript(name) return self.scripts[name] end
 function Region:SetText(text) self.text = tostring(text) end
 function Region:Show()
-	local wasShown = self.shown
-	self.shown = true
+	local wasShown = self.isShown
+	self.isShown = true
 	if not wasShown and self.scripts.OnShow then self.scripts.OnShow(self) end
 end
-function Region:Hide() self.shown = false end
+function Region:Hide()
+	local wasShown = self.isShown
+	self.isShown = false
+	if wasShown and self.scripts.OnHide then self.scripts.OnHide(self) end
+end
 function Region:SetShown(shown) if shown then self:Show() else self:Hide() end end
-function Region:IsShown() return self.shown end
+function Region:IsShown() return self.isShown end
 function Region:GetParent() return self.parent end
 function Region:SetParent(parent) self.parent = parent end
 function Region:SetPoint(point, a, b, c, d)
@@ -100,6 +111,7 @@ function Region:SetTextScale(scale) assert(scale > 0 and scale <= 1, "scale") en
 function Region:GetUnboundedStringWidth() return 7 * #(self.text or "") end
 function Region:GetWidth() return 200 end
 function Region:GetHeight() return 200 end
+function Region:GetStringHeight() return 14 end
 function Region:GetFrameLevel() return 1 end
 function Region:GetLeft() return 5 end
 function Region:GetTop() return 6 end
@@ -137,6 +149,9 @@ GetLocale = function() return "enUS" end
 C_TooltipInfo = { GetHyperlink = function(link)
 	return { lines = { { leftText = "Thing" }, { leftText = link:find("item:30:") and "Use: Study to increase your Midnight Mining Knowledge by 3." or "" } } }
 end }
+Mixin = function(frame, mixin) for key, value in pairs(mixin) do frame[key] = value end end
+NineSliceUtil, PixelUtil = New(), New()
+HIGHLIGHT_FONT_COLOR = { GetRGB = function() return 1, 1, 1 end }
 BreakUpLargeNumbers = function(n) return tostring(n) end
 date = os.date
 hooksecurefunc = function(object, name, hook)
@@ -168,14 +183,21 @@ local function Fire(event, ...)
 		if frame.events[event] then frame.scripts.OnEvent(frame, event, ...) end
 	end
 end
+local notes -- Put in place of the release notes
 local function Load(locale)
 	frames, named, tickers, LibStub = {}, {}, {}, nil
 	LOOT_ITEM_SELF = locale and "Ihr erhaltet Beute: %1$s." or "You receive loot: %s."
 	LOOT_ITEM_SELF_MULTIPLE = locale and "Ihr erhaltet Beute: %1$sx%2$d." or "You receive loot: %sx%d."
 	GOLD_AMOUNT, SILVER_AMOUNT, COPPER_AMOUNT = "%d Gold", "%d Silver", "%d Copper"
 	local ns = {}
+	LimoUINews = nil
 	for line in io.lines("FarmScout.toc") do
-		if line:match("%.lua%s*$") then assert(loadfile((strtrim(line):gsub("\\", "/"))))("FarmScout", ns) end
+		if line:match("%.lua%s*$") then 
+			local file = assert(io.open((strtrim(line):gsub("\\", "/"))))
+			local code = file:read("*a"):gsub("local RELEASES = {}", notes or "%0")
+			file:close()
+			assert(loadstring(code, "@" .. strtrim(line)))("FarmScout", ns)
+		 end
 	end
 	Fire("ADDON_LOADED", "FarmScout")
 	Fire("PLAYER_LOGIN")
@@ -301,24 +323,30 @@ Same(window.pause.text, "Pause", "pause button"); window.pause.scripts.OnClick()
 Same(window.pause.text, "Resume", "resume button"); window.pause.scripts.OnClick()
 local function Rows()
 	local rows = {}
-	for _, frame in ipairs(frames) do if frame.cells and frame.shown and frame.key then rows[#rows + 1] = frame end end
+	for _, frame in ipairs(frames) do if frame.cells and frame.isShown and frame.key then rows[#rows + 1] = frame end end
 	return rows
 end
 ns.Open("spots"); local row = Rows()[1]
 Same(row.cells[1].text:match("^Map 7") ~= nil, true, "spot name"); row.scripts.OnClick(row)
 Same(window.panel:IsShown(), true, "side panel"); Same(window.panel.title.text, "Map 7 52, 38", "panel title")
+local pointer = window.panel.waypoint
+Same(pointer:IsShown(), true, "waypoint button"); pointer.scripts.OnClick()
+Same(waypoint.uiMapID, 7, "waypoint map"); Same(waypoint.position.x, 0.52, "waypoint place"); Same(tracked, true, "tracked")
+Same(pointer.text, "Remove waypoint", "can be removed"); pointer.scripts.OnClick()
+Same(waypoint, nil, "removed"); Same(pointer.text, "Set waypoint", "can be set")
+ns.ToggleWaypoint(8, 1, 1); Same(waypoint, nil, "not on every map"); Same(printed[#printed]:match("allow") ~= nil, true, "says so")
 row.scripts.OnClick(row); Same(window.panel:IsShown(), false, "side panel closes")
 window.new.scripts.OnClick(); Same(ns.IsRunning(), true, "new session"); Same(#ns.GetSession().items, 0, "starts empty")
 slash("stop"); Same(window.stop:IsShown(), false, "no stop button"); Same(window.new.text, "Start session", "start button")
 ns.Open("history"); local shown
 for _, r in ipairs(Rows()) do if type(r.key) == "number" then shown = shown or r end end
-shown.scripts.OnClick(shown); Same(window.panel.note.text, "Tester – Realm", "history panel")
+shown.scripts.OnClick(shown); Same(window.panel.note.text, "Tester – Realm", "history panel"); Same(window.panel.waypoint:IsShown(), false, "no waypoint to a session")
 slash(""); Same(window:IsShown(), false, "closes")
 
 -- The route: its numbers, the tab and the world map
 local function Shown(list, file)
 	local count = 0
-	for _, thing in ipairs(list) do if thing.shown and (not file or tostring(thing.file):find(file, 1, true)) then count = count + 1 end end
+	for _, thing in ipairs(list) do if thing.isShown and (not file or tostring(thing.file):find(file, 1, true)) then count = count + 1 end end
 	return count
 end
 FarmScoutDB.spots[8] = {}
@@ -343,8 +371,9 @@ tab.mapPane.GetWidth = function() return 474 end; tab.mapPane.GetHeight = functi
 local width = tab.width; tab.plus.scripts.OnClick(); Same(tab.width, width * 1.5, "zoomed in")
 tab.minus.scripts.OnClick(); tab.minus.scripts.OnClick(); Same(tab.width, width, "not smaller than the pane")
 UIParent.GetWidth, UIParent.GetHeight = function() return 1920 end, function() return 1080 end
-tab.large.scripts.OnClick(); Same(tab.large.text, "Shrink", "enlarged"); Same(math.floor(select(2, tab:GetWindowSize())), 972, "window size")
-Same(tab.width > width * 2, true, "larger map"); ns.Open("spots"); ns.Open("route")
+window.SetPoint = function(self, point) self.place = point end; FarmScoutDB.left, FarmScoutDB.top = 5, 6
+tab.large.scripts.OnClick(); Same(window.place, "CENTER", "enlarged in the middle"); Same(tab.large.text, "Shrink", "enlarged"); Same(math.floor(select(2, tab:GetWindowSize())), 972, "window size")
+Same(tab.width > width * 2, true, "larger map"); ns.Open("spots"); Same(window.place, "TOPLEFT", "back in its place"); ns.Open("route")
 tab.large.scripts.OnClick(); Same(tab.width, width, "shrunk")
 for i, stop in ipairs(route.stops) do local after = route.stops[i % 4 + 1]; if stop.y < 0.5 and after.y < 0.5 then Same(after.x > stop.x, true, "clockwise") end end
 ns.tabs.route.back.scripts.OnClick(); Same(Shown(lines), 0, "no route, no lines")
@@ -388,11 +417,20 @@ local button = named.FarmScoutMinimapButton
 Same(button:IsShown(), true, "minimap button")
 button.scripts.OnClick(button, "LeftButton"); Same(window:IsShown(), true, "button opens the window")
 button.scripts.OnEnter(button)
+local hudClicks, toggleHud = 0, ns.ToggleHud
+ns.ToggleHud = function() hudClicks = hudClicks + 1 end
+button.scripts.OnClick(button, "RightButton"); Same(hudClicks, 1, "right-click opens the HUD"); ns.ToggleHud = toggleHud
+ns.SetSetting("rightClick", "options"); button.scripts.OnEnter(button)
 button.scripts.OnClick(button, "RightButton"); Same(named.FarmScoutOptions:IsShown(), true, "options")
 local entry = LibStub("LibDataBroker-1.1"):GetDataObjectByName("FarmScout")
 entry.OnTooltipShow(button); entry.OnClick(button, "LeftButton"); Same(window:IsShown(), false, "data broker")
 ns.SetSetting("minimapButton", false); Same(button:IsShown(), false, "button turned off")
-Same(#LimoUIPages.FarmScout.groups[1].options, 11, "options in LimoUI")
+local function Page()
+	local counts = {}
+	for i, group in ipairs(LimoUIPages.FarmScout.groups) do counts[i] = #group.options end
+	return table.concat(counts, " ")
+end
+Same(Page(), "2 2 7 1", "options in LimoUI")
 local points = button.points
 button:SetParent(UIParent); ns.SetSetting("minimapButton", true)
 Same(button.points, points, "left alone while the HUD has the minimap")
@@ -402,6 +440,21 @@ FarmScoutDB, MarketKeeper = nil, nil; ns = Load()
 for _, tab in ipairs({ "session", "spots", "route", "history" }) do ns.Open(tab) end
 Same(ns.Money(1234567), "123 |cffffd35ag|r", "gold"); Same(ns.Money(1234), "12 |cffc7c7cfs|r 34 |cffeda55fc|r", "silver")
 
+-- What's new: nothing without notes. Otherwise not for someone new, once for everyone else,
+-- and again from the options
+local function News() return named.LimoUI_ReleaseNotes end
+Same(News(), nil, "no window without notes"); Same(FarmScoutDB.seenVersion, nil, "nothing seen without notes")
+Same(Page(), "2 2 7 1", "no button without notes")
+FarmScoutDB.seenVersion = "v0.3.0"; ns = Load(); Same(News(), nil, "no window after an update without notes")
+notes = 'local RELEASES = { { version = "v9.0.0", { group = "new", id = "a", icon = "a" }, { group = "fixed", id = "b", icon = "b" } } }'
+FarmScoutDB = nil; ns = Load()
+Same(FarmScoutDB.seenVersion, "v9.0.0", "someone new has seen it"); Same(News(), nil, "no news for someone new")
+FarmScoutDB.seenVersion = "v0.3.0"; ns = Load()
+Same(News():IsShown(), true, "news after an update"); Same(#News().rows, 2, "all changes listed")
+Same(Page(), "2 2 7 2", "button for the notes")
+News():Hide(); ns.ToggleNews(); Same(News():IsShown(), true, "news from the options")
+ns.ToggleNews(); Same(News():IsShown(), false, "news closes")
+
 -- EllesmereUI hands its look over before or after the window is made
 local calls = 0
 local skin = setmetatable({ GetAccentColor = function() return 0, 1, 0 end }, { __index = function() return function() calls = calls + 1 end end })
@@ -410,7 +463,7 @@ CreateColor = function() end
 EllesmereUI = { RegisterSkin = function(_, f) handOver = f end }
 FarmScoutDB = nil; ns = Load(); ns.Open("spots"); handOver(skin)
 Same(ns.IsSkinned(), true, "skinned"); Same(calls > 20, true, "painted")
-ns.ToggleOptions(); ns.Open("history")
+ns.ToggleOptions(); ns.Open("history"); ns.ToggleNews()
 EllesmereUI = nil
 
 -- The route: near places count as one, legs don't cross, and it needs three places
@@ -486,7 +539,7 @@ Same(Minimap:IsMouseEnabled(), false, "clicks go through"); Same(button:GetParen
 Same(hud.message.text:match("^No session") ~= nil, true, "no session")
 ns.StartSession(); Same(hud.message.text:match("^New area") ~= nil, true, "new area")
 position = { 0.2, 0.2 }; Fire("LOOT_READY"); Fire("CHAT_MSG_LOOT", "You receive loot: " .. Link(10) .. "x3."); Fire("LOOT_CLOSED")
-Same(hud.message.text:match("^%+3 Thing x2%.") ~= nil, true, "latest loot"); Same(hud.icon.shown, true, "icon")
+Same(hud.message.text:match("^%+3 Thing x2%.") ~= nil, true, "latest loot"); Same(hud.icon.isShown, true, "icon")
 for _, place in ipairs({ { 0.3, 0.2 }, { 0.3, 0.3 } }) do
 	position = place; now = now + 10
 	Fire("LOOT_READY"); Fire("CHAT_MSG_LOOT", "You receive loot: " .. Link(10) .. "."); Fire("LOOT_CLOSED")
