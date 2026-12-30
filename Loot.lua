@@ -67,19 +67,19 @@ local function ReadSource()
 	return "other"
 end
 
--- Nil inside instances, where the game gives no position.
-local function GetPosition()
+-- The map, and where on it. Inside instances the game gives no position, only the map.
+function ns.GetPosition()
 	local mapID = C_Map.GetBestMapForUnit("player")
 	if not mapID or IsSecret(mapID) then
 		return nil
 	end
 	local position = C_Map.GetPlayerMapPosition(mapID, "player")
 	if not position then
-		return nil
+		return mapID
 	end
 	local x, y = position:GetXY()
 	if not x or IsSecret(x) or (x == 0 and y == 0) then
-		return nil
+		return mapID
 	end
 	return mapID, x, y
 end
@@ -90,8 +90,8 @@ local function RecordSpot(itemID, count)
 		kind = "other"
 		isNewVisit = true
 	end
-	local mapID, x, y = GetPosition()
-	if mapID then
+	local mapID, x, y = ns.GetPosition()
+	if x then
 		ns.AddSpot(mapID, x, y, kind, itemID, count, isNewVisit)
 	end
 	isNewVisit = false
@@ -135,6 +135,7 @@ eventFrame:SetScript("OnEvent", function(_, event, text)
 	elseif event == "CHAT_MSG_MONEY" then
 		local copper = ns.ReadMoney(text)
 		if copper > 0 then
+			ns.AddAreaMoney(copper)
 			ns.AddMoney(copper)
 		end
 	end

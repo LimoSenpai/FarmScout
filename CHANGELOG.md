@@ -4,6 +4,13 @@ Changes since the last release go under Unreleased and become the release notes.
 
 ## Unreleased
 
-- Farming sessions: start and stop one with `/farmscout start` and `/farmscout stop`, and see it with `/farmscout show`.
+- Tracker window with tabs for this session, the best spots, the route and the history. Click a spot or an old session for its loot at the side.
+- See your whole route on the zone's map, with the areas where you often get into fights in red: on the Route tab of the window and on the game's world map. Arrows show the direction. You can zoom, move and enlarge the map in the window, and the FarmScout button beside the world map has a menu for what you see there.
+- FarmScout is a data broker, so you can add it to EllesmereUI DataBars (in its Plugin list) and other broker displays. A click opens the window, a right click the options.
+- Minimap button: click it to open the window, right-click it for the options. It can be turned off.
+- Farming sessions: start, pause and stop them in the window or with `/farmscout start`, `pause` and `stop`.
 - A session records your loot, its value, the gold you loot and your gold per hour. It goes on after a relog, and offline time doesn't count.
-- FarmScout remembers where you gathered, for the best spots later.
+- Counts the Knowledge items you loot in a session.
+- FarmScout remembers where you loot and how long you are there, and ranks the areas by gold per hour.
+- Works with and without EllesmereUI. The options also show up in LimoUI.
+- New icon.

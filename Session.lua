@@ -1,10 +1,11 @@
 -- Farming sessions: what is saved and what it adds up to.
 --
 -- For the HUD and the tracker window:
---   ns.GetSession()       the running session as a summary, or nil
+--   ns.GetSession()       the running session as a summary, or nil. Its field paused is true
+--                         while the session waits: then neither time nor loot counts
 --   ns.GetHistory()       the finished sessions, newest last; pass one to ns.Summarize
 --   ns.GetSpots(mapID)    where loot was gathered on a map, over all sessions
---   ns.OnChange(callback) called after loot, a start, a stop or a changed setting
+--   ns.OnChange(callback) called after loot, a start, a pause, a stop or a changed setting
 -- Time passes without a call, so a display of gold per hour also has to refresh itself.
 local addonName, ns = ...
 
@@ -30,8 +31,17 @@ local function Current()
 	return me and ns.db.current[me]
 end
 
+-- The session that time and loot count for now: none while it is paused.
+local function Counting()
+	local session = Current()
+	return session and not session.paused and session or nil
+end
+
 -- Only time in the game counts. Offline time never gets here.
 local function CountTime(session)
+	if session.paused then
+		return
+	end
 	local now = GetTime()
 	session.seconds = session.seconds + (now - (countedSince or now))
 	countedSince = now
@@ -39,6 +49,27 @@ end
 
 function ns.IsRunning()
 	return Current() ~= nil
+end
+
+function ns.IsCounting()
+	return Counting() ~= nil
+end
+
+-- Pauses the running session, or lets it go on.
+function ns.TogglePause()
+	local session = Current()
+	if not session then
+		return
+	end
+	if session.paused then
+		session.paused = nil
+		countedSince = GetTime()
+	else
+		CountTime(session)
+		session.paused = true
+		countedSince = nil
+	end
+	ns.Changed()
 end
 
 function ns.StartSession()
@@ -53,6 +84,7 @@ function ns.StartSession()
 		startedAt = GetServerTime(),
 		seconds = 0,
 		money = 0,
+		zones = {}, -- Seconds per map
 		items = {}, -- By item: id, link, count, and once finished price and source
 	}
 	countedSince = GetTime()
@@ -67,6 +99,7 @@ function ns.StopSession()
 		return nil
 	end
 	CountTime(session)
+	session.paused = nil
 	session.endedAt = GetServerTime()
 	-- Later price changes must not rewrite what an old session was worth.
 	for _, item in pairs(session.items) do
@@ -88,7 +121,7 @@ function ns.StopSession()
 end
 
 function ns.AddItem(key, itemID, link, count)
-	local session = Current()
+	local session = Counting()
 	if not session then
 		return
 	end
@@ -102,17 +135,27 @@ function ns.AddItem(key, itemID, link, count)
 end
 
 function ns.AddMoney(copper)
-	local session = Current()
+	local session = Counting()
 	if session then
 		session.money = session.money + copper
 		ns.Changed()
 	end
 end
 
+-- Time spent on a map, so that a session can name its zone.
+function ns.AddZoneTime(mapID, seconds)
+	local session = Counting()
+	if session then
+		-- Sessions from before 0.2 have no zones
+		session.zones = session.zones or {}
+		session.zones[mapID] = (session.zones[mapID] or 0) + seconds
+	end
+end
+
 -- A spot is a square of 1% of the map's width and height.
 -- isNewVisit is false for more loot from the same corpse or node.
 function ns.AddSpot(mapID, x, y, kind, itemID, count, isNewVisit)
-	if not Current() then
+	if not Counting() then
 		return
 	end
 	local spots = ns.db.spots[mapID] or {}
@@ -152,7 +195,8 @@ function ns.Summarize(session)
 	local money = ns.GetSetting("countMoney") and session.money or 0
 	local value = money
 	local items = {}
-	local hasVendorPrices = false
+	local hasVendorPrices, hasMarketPrices = false, false
+	local knowledge = 0
 	for _, item in pairs(session.items) do
 		local price, source = item.price, item.source
 		if not price then
@@ -161,6 +205,10 @@ function ns.Summarize(session)
 		local total = (price or 0) * item.count
 		value = value + total
 		hasVendorPrices = hasVendorPrices or source == "vendor"
+		hasMarketPrices = hasMarketPrices or source == "market"
+		if ns.IsKnowledgeItem(item.id, item.link) then
+			knowledge = knowledge + item.count
+		end
 		table.insert(items, {
 			id = item.id,
 			link = item.link,
@@ -177,19 +225,30 @@ function ns.Summarize(session)
 		return a.link < b.link
 	end)
 
+	local mapID, longest = nil, 0
+	for zone, time in pairs(session.zones or {}) do
+		if time > longest then
+			mapID, longest = zone, time
+		end
+	end
+
 	return {
 		character = session.character,
 		realm = session.realm,
 		class = session.class,
 		startedAt = session.startedAt,
 		endedAt = session.endedAt,
+		paused = session.paused,
+		mapID = mapID, -- Where most of the time was spent
 		seconds = seconds,
 		money = money,
 		value = value,
 		-- The first seconds would give absurd rates, so a session counts as a minute at least.
 		goldPerHour = math.floor(value * 3600 / math.max(seconds, 60)),
 		items = items,
+		knowledge = knowledge, -- How many items that teach profession knowledge
 		hasVendorPrices = hasVendorPrices,
+		hasMarketPrices = hasMarketPrices,
 	}
 end
 
@@ -211,14 +270,25 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 			db.current = db.current or {} -- The running session per character
 			db.history = db.history or {}
 			db.spots = db.spots or {} -- Per map
+			db.areas = db.areas or {} -- Per map, see Areas.lua
+			db.fights = db.fights or {} -- Per map, see Fights.lua
+			db.minimapAngle = db.minimapAngle or 215 -- Degrees, counterclockwise from the right
 			ns.db = db
 			ns.StartSettings()
+			ns.StartOptions()
+			ns.StartSkin()
+			ns.CreateMinimapButton()
+		ns.CreateBroker()
 		end
 	elseif event == "PLAYER_LOGIN" then
 		me = UnitGUID("player")
 		if Current() then
-			countedSince = GetTime()
-			ns.Print("Your farming session goes on. Stop it with /farmscout stop.")
+			if Current().paused then
+				ns.Print("Your farming session is paused. Open it with /farmscout.")
+			else
+				countedSince = GetTime()
+				ns.Print("Your farming session goes on. Open it with /farmscout.")
+			end
 			ns.Changed()
 		end
 	elseif event == "PLAYER_LOGOUT" then

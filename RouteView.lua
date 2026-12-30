@@ -1,0 +1,227 @@
+-- Draws the route of a map, the spots and the enemy areas over a picture of that map.
+-- The Route tab and the world map both use it.
+local _, ns = ...
+
+local DASH, GAP, MAX_DASHES = 8, 6, 400
+local ARROW_ROOM = 24 -- Shorter legs have no space for an arrow between their stops
+local ARROW_GAP = 45 -- From one arrow to the next, at least
+local ARROW_EVERY = 120 -- On long legs
+local FIGHT_GROUP = 5 -- Fights within squares of 5% of the map belong together
+local MIN_FIGHTS = 2 -- One fight says nothing about an area
+
+local routes = {} -- By map, until something changes
+
+ns.OnChange(function()
+	routes = {}
+end)
+
+-- The round of a map: stops with x and y from 0 to 1 and visits, its length in yards and
+-- the visits of all stops. Nil while there are too few places.
+function ns.GetRoute(mapID)
+	if routes[mapID] ~= nil then
+		return routes[mapID] or nil
+	end
+	routes[mapID] = false
+	local width, height = C_Map.GetMapWorldSize(mapID)
+	if not width or width <= 0 or height <= 0 then
+		return nil
+	end
+	local spots = ns.GetSpots(mapID)
+	local places = ns.BuildRoute(spots, width, height)
+	if not places then
+		return nil
+	end
+	local route = { stops = {}, length = 0, visits = 0 }
+	for i, place in ipairs(places) do
+		local x, y = place.x / width, place.y / height
+		local spot = spots[math.floor(x * 100) .. ":" .. math.floor(y * 100)]
+		local visits = spot and spot.kinds.node or 1
+		route.stops[i] = { x = x, y = y, visits = visits }
+		route.visits = route.visits + visits
+		local after = places[i % #places + 1]
+		route.length = route.length + math.sqrt((after.x - place.x) ^ 2 + (after.y - place.y) ^ 2)
+	end
+	routes[mapID] = route
+	return route
+end
+
+-- Where fights often start: x and y from 0 to 1, and strength up to 1.
+function ns.GetEnemyAreas(mapID)
+	local groups, areas, most = {}, {}, 5
+	for _, fight in pairs(ns.GetFights(mapID)) do
+		local key = math.floor(fight.x / FIGHT_GROUP) .. ":" .. math.floor(fight.y / FIGHT_GROUP)
+		local group = groups[key]
+		if not group then
+			group = { x = 0, y = 0, count = 0 }
+			groups[key] = group
+		end
+		group.x = group.x + (fight.x + 0.5) * fight.count
+		group.y = group.y + (fight.y + 0.5) * fight.count
+		group.count = group.count + fight.count
+		most = math.max(most, group.count)
+	end
+	for _, group in pairs(groups) do
+		if group.count >= MIN_FIGHTS then
+			table.insert(areas, {
+				x = group.x / group.count / 100,
+				y = group.y / group.count / 100,
+				strength = group.count / most,
+			})
+		end
+	end
+	return areas
+end
+
+-- Things to draw with. They are used again, as the game can't delete them.
+local function Pool(create)
+	local pool, used = {}, 0
+	return {
+		Take = function()
+			used = used + 1
+			pool[used] = pool[used] or create()
+			pool[used]:Show()
+			return pool[used]
+		end,
+		Clear = function()
+			for i = 1, used do
+				pool[i]:Hide()
+			end
+			used = 0
+		end,
+	}
+end
+
+function ns.CreateRouteView(parent)
+	local view = CreateFrame("Frame", nil, parent)
+	view:EnableMouse(false)
+
+	local glows = Pool(function()
+		local glow = view:CreateTexture(nil, "ARTWORK", nil, 1)
+		glow:SetTexture(ns.MEDIA .. "glow.png")
+		return glow
+	end)
+	local function Lines(layer, thickness)
+		return Pool(function()
+			local line = view:CreateLine(nil, "ARTWORK", nil, layer)
+			line:SetThickness(thickness)
+			return line
+		end)
+	end
+	local shadows, dashes = Lines(2, 4), Lines(3, 2)
+	local function Pictures(layer, file)
+		return Pool(function()
+			local dot = view:CreateTexture(nil, "OVERLAY", nil, layer)
+			dot:SetTexture(ns.MEDIA .. file)
+			return dot
+		end)
+	end
+	local rims, dots = Pictures(1, "switch-knob.png"), Pictures(2, "switch-knob.png")
+	local arrowRims, arrows = Pictures(3, "arrow.png"), Pictures(4, "arrow.png")
+	local pools = { glows, shadows, dashes, rims, dots, arrowRims, arrows }
+
+	local function DrawDot(x, y, size, r, g, b)
+		for i, pool in ipairs({ rims, dots }) do
+			local dot = pool.Take()
+			dot:ClearAllPoints()
+			dot:SetPoint("CENTER", view, "TOPLEFT", x, -y)
+			if i == 1 then
+				dot:SetSize(size + 3, size + 3)
+				dot:SetVertexColor(0, 0, 0, 0.8)
+			else
+				dot:SetSize(size, size)
+				dot:SetVertexColor(r, g, b, 1)
+			end
+		end
+	end
+
+	-- alongX and alongY: the direction, with y going down
+	local function DrawArrow(x, y, alongX, alongY)
+		for i, pool in ipairs({ arrowRims, arrows }) do
+			local arrow = pool.Take()
+			arrow:ClearAllPoints()
+			arrow:SetPoint("CENTER", view, "TOPLEFT", x, -y)
+			arrow:SetSize(i == 1 and 17 or 12, i == 1 and 17 or 12)
+			arrow:SetRotation(math.atan2(-alongX, -alongY)) -- The picture points up
+			local shade = i == 1 and 0 or 1
+			arrow:SetVertexColor(shade, shade, shade, 1)
+		end
+	end
+
+	local function DrawLine(pool, x1, y1, x2, y2, r, g, b, a)
+		local line = pool.Take()
+		line:SetColorTexture(r, g, b, a)
+		line:SetStartPoint("TOPLEFT", view, x1, -y1)
+		line:SetEndPoint("TOPLEFT", view, x2, -y2)
+	end
+
+	-- width and height: of the picture of the map, which the view covers.
+	-- show: what to draw, any of route, enemies and spots.
+	function view:Draw(mapID, width, height, show)
+		for _, pool in ipairs(pools) do
+			pool.Clear()
+		end
+		self:SetSize(width, height)
+		local r, g, b = ns.Accent()
+
+		if show.enemies then
+			for _, area in ipairs(ns.GetEnemyAreas(mapID)) do
+				local glow = glows.Take()
+				local size = width * (0.09 + 0.05 * area.strength)
+				glow:ClearAllPoints()
+				glow:SetPoint("CENTER", self, "TOPLEFT", area.x * width, -area.y * height)
+				glow:SetSize(size, size)
+				glow:SetVertexColor(1, 0.12, 0.08, 0.5 + 0.45 * area.strength)
+			end
+		end
+		if show.spots then
+			for _, spot in pairs(ns.GetSpots(mapID)) do
+				DrawDot((spot.x + 0.5) / 100 * width, (spot.y + 0.5) / 100 * height, 4, 0.85, 0.85, 0.85)
+			end
+		end
+
+		local route = show.route and ns.GetRoute(mapID)
+		if not route then
+			return
+		end
+		local stops, legs, total = route.stops, {}, 0
+		for i, stop in ipairs(stops) do
+			local after = stops[i % #stops + 1]
+			local leg = { x = stop.x * width, y = stop.y * height }
+			local alongX, alongY = after.x * width - leg.x, after.y * height - leg.y
+			leg.length = math.sqrt(alongX ^ 2 + alongY ^ 2)
+			leg.alongX, leg.alongY = alongX / math.max(leg.length, 1), alongY / math.max(leg.length, 1)
+			legs[i] = leg
+			total = total + leg.length
+		end
+		-- Longer dashes instead of more of them when the map is zoomed in
+		local stretch = math.max(1, total / (DASH + GAP) / MAX_DASHES)
+		for _, leg in ipairs(legs) do
+			DrawLine(shadows, leg.x, leg.y, leg.x + leg.alongX * leg.length, leg.y + leg.alongY * leg.length, 0, 0, 0, 0.55)
+			local from = 0
+			while from < leg.length do
+				local to = math.min(from + DASH * stretch, leg.length)
+				DrawLine(dashes, leg.x + leg.alongX * from, leg.y + leg.alongY * from,
+					leg.x + leg.alongX * to, leg.y + leg.alongY * to, r, g, b, 1)
+				from = to + GAP * stretch
+			end
+		end
+		local sinceArrow = ARROW_GAP
+		for _, leg in ipairs(legs) do
+			sinceArrow = sinceArrow + leg.length / 2
+			if leg.length >= ARROW_ROOM and sinceArrow >= ARROW_GAP then
+				local count = math.max(1, math.floor(leg.length / ARROW_EVERY))
+				for i = 1, count do
+					local at = leg.length * (i - 0.5) / count
+					DrawArrow(leg.x + leg.alongX * at, leg.y + leg.alongY * at, leg.alongX, leg.alongY)
+				end
+				sinceArrow = 0
+			end
+			sinceArrow = sinceArrow + leg.length / 2
+		end
+		for i, stop in ipairs(stops) do
+			-- Bigger where you gathered more often
+			DrawDot(legs[i].x, legs[i].y, math.min(7 + 1.5 * (stop.visits - 1), 13), r, g, b)
+		end
+	end
+	return view
+end
