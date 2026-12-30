@@ -315,10 +315,11 @@ Same(ns.GetFights(7)["60:70"].count, 2, "fights")
 Same(ns.GetFights(7)["60:70"].seconds, 15, "time in combat")
 slash("pause"); Fight(5); slash("pause"); Same(ns.GetFights(7)["60:70"].count, 2, "no fights while paused")
 Fire("PLAYER_REGEN_ENABLED"); Same(ns.GetFights(7)["60:70"].count, 2, "the end of a fight from before a reload")
+Fire("PLAYER_REGEN_DISABLED"); slash("pause"); Fire("PLAYER_REGEN_ENABLED"); slash("pause"); Same(ns.GetFights(7)["60:70"].count, 2, "paused during a fight")
 -- Enemies that spawn from a node don't count, others do
 local function Gather(guid) lootGUID = guid; Fire("LOOT_READY"); Fire("LOOT_CLOSED") end
 Gather("GameObject-0-1"); now = now + 3; Fight(20); Same(ns.GetFights(7)["60:70"].count, 2, "spawned from a node")
-now = now + 60; Fire("PLAYER_REGEN_DISABLED"); now = now + 0.5; Gather("GameObject-0-1"); Fire("PLAYER_REGEN_ENABLED")
+now = now + 60; Fire("PLAYER_REGEN_DISABLED"); now = now + 2.5; Gather("GameObject-0-1"); Fire("PLAYER_REGEN_ENABLED")
 Same(ns.GetFights(7)["60:70"].count, 2, "spawned before the loot came")
 now = now + 11; Fight(5); Same(ns.GetFights(7)["60:70"].count, 3, "long after gathering")
 Gather("GameObject-0-1"); position = { 0.7, 0.7 }; now = now + 5; Fight(5); Same(ns.GetFights(7)["70:70"].count, 1, "elsewhere after gathering")

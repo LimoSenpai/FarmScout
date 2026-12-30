@@ -5,7 +5,7 @@ local _, ns = ...
 
 local AMBUSH_SECONDS = 10 -- After gathering, for a fight to count as caused by it
 local AMBUSH_YARDS = 50
-local LATE_LOOT = 1 -- The loot can arrive just after the enemies
+local LATE_LOOT = 3 -- The enemies can attack before the loot arrives
 
 local gathered -- The last herb or ore: time, mapID, x and y
 local fight -- The one going on: time, mapID, x, y and isAmbush
@@ -50,7 +50,8 @@ end
 local function EndFight()
 	local ended = fight
 	fight = nil
-	if not ended or ended.isAmbush then
+	-- A session that was paused or stopped meanwhile doesn't count the fight
+	if not ended or ended.isAmbush or not ns.IsCounting() then
 		return
 	end
 	local squares = ns.db.combat[ended.mapID] or {}
