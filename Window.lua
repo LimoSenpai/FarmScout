@@ -635,6 +635,9 @@ local function Build()
 		tab.list.onPick = Pick
 	end
 	window.panel = BuildPanel()
+	window.hud = UI.Button(window, "Map HUD", 90, ns.ToggleHud)
+	window.hud:SetPoint("TOPRIGHT", -SIDE, -94)
+	UI.Tooltip(window.hud, "Map HUD", "A map around your character with herbs, ore and your route. Click again to close it.")
 
 	window.new = UI.Button(window, "New session", 110, function()
 		if ns.IsRunning() then

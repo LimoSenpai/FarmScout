@@ -7,6 +7,7 @@ Open the window with the minimap button or `/farmscout`. It has three tabs: this
 - `/farmscout start` starts a session and opens the window.
 - `/farmscout pause` pauses it, or lets it go on. Paused, neither time nor loot counts.
 - `/farmscout stop` stops and saves it.
+- `/farmscout hud` opens and closes the map HUD. You can also set a key for it in the game's key bindings, under AddOns.
 - `/farmscout options` opens the options.
 
 A session goes on after a relog or `/reload`. Only time in the game counts.
@@ -14,6 +15,12 @@ A session goes on after a relog or `/reload`. Only time in the game counts.
 Items count at their vendor price. If MarketKeeper is installed and offers `MarketKeeper.GetPrice(itemID)`, returning copper for one item or nil, FarmScout uses that price instead. MarketKeeper 1.0.0 doesn't offer it yet.
 
 For the best spots, each map is divided into areas of 10% of its width and height. FarmScout saves what you loot in an area and how long you are there. Gold per hour shows after 5 minutes in an area.
+
+## Map HUD
+
+The map HUD is the game's own minimap, moved around your character while the HUD is open and put back when you close it. So the normal minimap and its buttons are gone meanwhile. Herbs and ore show up if you track them, with the game's own icons.
+
+The dashed route goes round the places where you gathered with FarmScout, once there are three on a map. The HUD doesn't open in instances, and it closes when you enter one. It can't be open together with FarmHud.
 
 ## Tests
 

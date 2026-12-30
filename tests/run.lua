@@ -35,6 +35,7 @@ C_Item = {
 -- A frame, texture or text. It keeps texts, scripts and whether it is shown, checks its
 -- anchors, and ignores the rest. A method the game doesn't have goes unnoticed here.
 local Region = {}
+local lines = 0
 local function New(parent)
 	return setmetatable({ events = {}, scripts = {}, shown = true, parent = parent }, {
 		__index = function(_, key)
@@ -64,7 +65,30 @@ function Region:SetPoint(point, a, b, c, d)
 	assert(type(point) == "string", "anchor")
 	for _, value in pairs({ c, d }) do assert(type(value) == "number", "offset") end
 	self.points = (self.points or 0) + 1
+	self.anchors = self.anchors or {}
+	self.anchors[#self.anchors + 1] = { point, a, b, c, d }
 end
+function Region:ClearAllPoints() self.anchors = {} end
+function Region:GetNumPoints() return #(self.anchors or {}) end
+function Region:GetPoint(index) return unpack(self.anchors[index], 1, 5) end
+function Region:GetRegions() end
+function Region:GetChildren()
+	local children = {}
+	for _, frame in ipairs(frames) do if frame.parent == self then children[#children + 1] = frame end end
+	return unpack(children)
+end
+-- What is set can be read again
+for name, default in pairs({ Scale = 1, Alpha = 1, Zoom = 0, FrameStrata = "LOW", EffectiveScale = 1 }) do
+	Region["Get" .. name] = function(self) return rawget(self, name) or default end
+	Region["Set" .. name] = function(self, value) self[name] = value end
+end
+function Region:EnableMouse(on) self.mouse = on end
+function Region:IsMouseEnabled() return self.mouse ~= false end
+function Region:EnableMouseWheel(on) self.wheel = on end
+function Region:IsMouseWheelEnabled() return self.wheel ~= false end
+function Region:IsForbidden() return false end
+function Region:SetMaskTexture(mask) self.mask = mask end
+function Region:CreateLine() lines = lines + 1; return New(self) end
 function Region:SetWidth(width) assert(width > 0, "width") end
 function Region:SetTextScale(scale) assert(scale > 0 and scale <= 1, "scale") end
 function Region:GetUnboundedStringWidth() return 7 * #(self.text or "") end
@@ -97,6 +121,23 @@ C_ClassColor = { GetClassColor = function(class, extra)
 end }
 BreakUpLargeNumbers = function(n) return tostring(n) end
 date = os.date
+hooksecurefunc = function(object, name, hook)
+	local original = object[name]
+	object[name] = function(...) original(...); hook(...) end
+end
+local cvars, instance, fighting = { rotateMinimap = "0" }, false, false
+C_CVar = { GetCVar = function(name) return cvars[name] end, SetCVar = function(name, value) cvars[name] = value end }
+IsInInstance, InCombatLockdown = function() return instance end, function() return fighting end
+C_Map.GetMapWorldSize = function() return 1000, 800 end
+C_Minimap = { GetViewRadius = function() return 233 end }
+GetPlayerFacing = function() return 0 end
+strjoin = function(separator, ...) return table.concat({ ... }, separator) end
+tostringall = function(...)
+	local all = { ... }
+	for i = 1, select("#", ...) do all[i] = tostring(all[i]) end
+	return unpack(all)
+end
+wipe = function(t) for key in pairs(t) do t[key] = nil end end
 local realPrint = print
 print = function(s) printed[#printed + 1] = s end
 
@@ -250,7 +291,7 @@ button.scripts.OnClick(button, "LeftButton"); Same(window:IsShown(), true, "butt
 button.scripts.OnEnter(button)
 button.scripts.OnClick(button, "RightButton"); Same(named.FarmScoutOptions:IsShown(), true, "options")
 ns.SetSetting("minimapButton", false); Same(button:IsShown(), false, "button turned off")
-Same(#LimoUIPages.FarmScout.groups[1].options, 3, "options in LimoUI")
+Same(#LimoUIPages.FarmScout.groups[1].options, 6, "options in LimoUI")
 local points = button.points
 button:SetParent(UIParent); ns.SetSetting("minimapButton", true)
 Same(button.points, points, "left alone while the HUD has the minimap")
@@ -269,4 +310,87 @@ EllesmereUI = { RegisterSkin = function(_, f) handOver = f end }
 FarmScoutDB = nil; ns = Load(); ns.Open("spots"); handOver(skin)
 Same(ns.IsSkinned(), true, "skinned"); Same(calls > 20, true, "painted")
 ns.ToggleOptions(); ns.Open("history")
+EllesmereUI = nil
+
+-- The route: near places count as one, legs don't cross, and it needs three places
+local function Spots(...)
+	local spots = {}
+	for i, place in ipairs({ ... }) do spots[i] = { x = place[1], y = place[2], kinds = { node = 1 } } end
+	return spots
+end
+FarmScoutDB = nil; ns = Load()
+Same(ns.BuildRoute(Spots({ 10, 10 }, { 11, 10 }, { 50, 50 }), 1000, 800), nil, "two places")
+local loop = ns.BuildRoute(Spots({ 10, 10 }, { 90, 90 }, { 90, 10 }, { 10, 90 }), 1000, 1000)
+local around = 0
+for i, stop in ipairs(loop) do
+	local after = loop[i % 4 + 1]
+	around = around + math.sqrt((stop.x - after.x) ^ 2 + (stop.y - after.y) ^ 2)
+end
+Same(math.floor(around + 0.5), 3200, "no crossing")
+local killed = Spots({ 1, 1 }, { 20, 1 }, { 40, 1 }); killed[1].kinds = { creature = 3 }
+Same(ns.BuildRoute(killed, 1000, 800), nil, "only herbs and ore")
+
+-- The dashes: 100 yards north is up, or to the right while facing west
+local north = { { x = 500, y = 300 }, { x = 500, y = 290 }, { x = 500, y = 295 } }
+local function First(facing, x, y)
+	local got
+	ns.EachDash(north, x or 500, y or 400, facing, 1, 150, function(...) got = got or { ... } end)
+	return got
+end
+local up, right = First(0), First(math.pi / 2)
+Same(math.floor(up[1] + 0.5), 0, "north x"); Same(math.floor(up[2] + 0.5), 100, "north y")
+Same(math.floor(right[1] + 0.5), 100, "west x"); Same(math.floor(right[2] + 0.5), 0, "west y")
+Same(First(0, 500, 900), nil, "out of view")
+ns.EachDash({ { x = 0, y = 400 }, { x = 1000, y = 400 }, { x = 500, y = 5000 } }, 500, 400, 0, 1, 150, function(x1, y1, x2, y2)
+	for _, value in ipairs({ x1, y1, x2, y2 }) do assert(math.abs(value) <= 150.001, "dash outside the map") end
+end)
+
+-- The HUD borrows the minimap and gives everything back
+local cluster = New(); Minimap.parent = cluster
+Minimap:ClearAllPoints(); Minimap:SetPoint("TOPRIGHT", cluster, "TOPRIGHT", -3, -4); Minimap:SetZoom(2)
+ns = Load(); Minimap:SetMaskTexture(77); button = named.FarmScoutMinimapButton
+local late = CreateFrame("Frame", nil, Minimap); late:SetFrameStrata("HIGH"); late:SetPoint("CENTER", Minimap, "CENTER", 1, 2)
+local function Borrowed()
+	return Minimap.anchors[#Minimap.anchors][2] == named.FarmScoutHud and Minimap:GetParent() == named.FarmScoutHud
+end
+local function CheckReturned(what)
+	Same(ns.IsHudShown(), false, what); Same(Minimap:GetParent(), cluster, what .. ": parent")
+	Same(#Minimap.anchors, 1, what .. ": anchors"); Same(Minimap.anchors[1][4], -3, what .. ": place")
+	Same(Minimap:GetZoom(), 2, what .. ": zoom"); Same(Minimap.mask, 77, what .. ": mask"); Same(Minimap:GetAlpha(), 1, what .. ": alpha")
+	Same(Minimap:IsMouseEnabled(), true, what .. ": mouse"); Same(cvars.rotateMinimap, "0", what .. ": rotation")
+	Same(button:GetParent(), Minimap, what .. ": button"); Same(late:GetParent(), Minimap, what .. ": late frame")
+	Same(late:GetFrameStrata(), "HIGH", what .. ": layer"); Same(late.anchors[1][5], 2, what .. ": anchor")
+end
+slash("hud"); local hud = named.FarmScoutHud
+Same(ns.IsHudShown(), true, "HUD opens"); Same(Borrowed(), true, "map moved"); Same(cvars.rotateMinimap, "1", "map turns")
+Same(Minimap:IsMouseEnabled(), false, "clicks go through"); Same(button:GetParent() ~= Minimap, true, "button put away")
+Same(hud.message.text:match("^No session") ~= nil, true, "no session")
+ns.StartSession(); Same(hud.message.text:match("^New area") ~= nil, true, "new area")
+position = { 0.2, 0.2 }; Fire("LOOT_READY"); Fire("CHAT_MSG_LOOT", "You receive loot: " .. Link(10) .. "x3."); Fire("LOOT_CLOSED")
+Same(hud.message.text:match("^%+3 Thing x2%.") ~= nil, true, "latest loot"); Same(hud.icon.shown, true, "icon")
+for _, place in ipairs({ { 0.3, 0.2 }, { 0.3, 0.3 } }) do
+	position = place; now = now + 10
+	Fire("LOOT_READY"); Fire("CHAT_MSG_LOOT", "You receive loot: " .. Link(10) .. "."); Fire("LOOT_CLOSED")
+end
+hud.scripts.OnUpdate(hud, 0.1); Same(lines > 5, true, "route drawn")
+Minimap:SetPoint("TOPLEFT", cluster, "TOPLEFT", 0, 0); Same(Borrowed(), true, "comes back when moved")
+late:SetParent(Minimap); Fire("PLAYER_ENTERING_WORLD"); Same(late:GetParent() ~= Minimap, true, "put away again")
+ns.SetSetting("hudRotate", false); Same(cvars.rotateMinimap, "0", "north up"); ns.SetSetting("hudRotate", true)
+fighting = true; slash("hud"); Same(ns.IsHudShown(), true, "waits in a fight")
+fighting = false; Fire("PLAYER_REGEN_ENABLED"); CheckReturned("closed after the fight")
+slash("hud"); instance = true; Fire("PLAYER_ENTERING_WORLD"); CheckReturned("closed in an instance")
+slash("hud"); CheckReturned("not opened in an instance"); instance = false
+slash("hud"); Fire("PLAYER_LOGOUT"); Same(cvars.rotateMinimap, "0", "logout"); slash("hud"); CheckReturned("closed")
+FarmHud = New(); slash("hud"); CheckReturned("not with FarmHud"); FarmHud = nil
+
+-- EllesmereUI puts the map back under its own parent at once. Cut to size, that parent grows too
+local holder = New(); holder.size = { 140, 100 }
+function holder:GetSize() return unpack(self.size) end
+function holder:SetSize(w, h) self.size = { w, h } end
+Minimap.parent = holder
+local guarded = Minimap.SetParent
+Minimap.SetParent = function(self) guarded(self, holder) end
+slash("hud"); Same(ns.IsHudShown(), true, "opens beside EllesmereUI")
+Same(Minimap.anchors[#Minimap.anchors][2], named.FarmScoutHud, "still moved"); Same(holder.size[1], 110, "holder grows")
+slash("hud"); Same(holder.size[1], 140, "holder shrinks"); Same(Minimap.anchors[1][4], -3, "moved back")
 realPrint("All tests passed")

@@ -29,6 +29,26 @@ ns.settings = {
 		end,
 	},
 	{
+		key = "hudSize",
+		default = 55,
+		choices = { 35, 45, 55, 65, 75 },
+		label = "Map HUD: size",
+		explanation = "How much of the screen's height the map takes, in percent.",
+	},
+	{
+		key = "hudMapOpacity",
+		default = 35,
+		choices = { 0, 20, 35, 50, 75, 100 },
+		label = "Map HUD: ground",
+		explanation = "How clearly the ground of the map shows, in percent. Herbs and ore stay bright.",
+	},
+	{
+		key = "hudRotate",
+		default = true,
+		label = "Map HUD: turn with you",
+		explanation = "What is ahead of you is at the top. Otherwise north is.",
+	},
+	{
 		key = "matchEllesmereUI",
 		default = true,
 		needsReload = true, -- EllesmereUI can't take its look off again

@@ -1,0 +1,5 @@
+<Bindings>
+	<Binding name="FARMSCOUT_HUD" category="ADDONS">
+		FarmScout_ToggleHud()
+	</Binding>
+</Bindings>
