@@ -2,12 +2,13 @@
 
 FarmScout is a World of Warcraft addon in the LimoUI Suit. It records what you farm: loot, value and gold per hour for each session.
 
-Open the window with the minimap button or `/farmscout`. It has three tabs: this session, the best spots and the history. Right-click the minimap button for the options.
+Open the window with the minimap button or `/farmscout`. It has four tabs: this session, the best spots, the route and the history. Right-click the minimap button for the options.
 
 - `/farmscout start` starts a session and opens the window.
 - `/farmscout pause` pauses it, or lets it go on. Paused, neither time nor loot counts.
 - `/farmscout stop` stops and saves it.
 - `/farmscout hud` opens and closes the map HUD. You can also set a key for it in the game's key bindings, under AddOns.
+- `/farmscout route` shows your route on the zone's map. It is on the world map too, which you can turn off in the options.
 - `/farmscout options` opens the options.
 
 A session goes on after a relog or `/reload`. Only time in the game counts.

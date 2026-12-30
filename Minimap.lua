@@ -59,7 +59,8 @@ local function onDragStart(self)
 	self:SetScript("OnUpdate", followCursor)
 end
 
-local function onClick(_, mouseButton)
+-- Shared with the data broker entry in Broker.lua.
+function ns.LauncherClick(_, mouseButton)
 	GameTooltip:Hide()
 	if mouseButton == "RightButton" then
 		ns.ToggleOptions()
@@ -68,18 +69,22 @@ local function onClick(_, mouseButton)
 	end
 end
 
+function ns.AddLauncherTooltip(tooltip)
+	local session = ns.GetSession()
+	if session then
+		tooltip:AddLine(("%s, %s per hour"):format(ns.Duration(session.seconds), ns.Money(session.goldPerHour)), 1, 1, 1)
+	end
+	tooltip:AddLine("Click: open or close the window")
+	tooltip:AddLine("Right-click: open or close the options")
+end
+
 local function onEnter(self)
 	if self:GetScript("OnUpdate") then
 		return -- Being dragged
 	end
 	GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 	GameTooltip:SetText("FarmScout", 1, 1, 1)
-	local session = ns.GetSession()
-	if session then
-		GameTooltip:AddLine(("%s, %s per hour"):format(ns.Duration(session.seconds), ns.Money(session.goldPerHour)), 1, 1, 1)
-	end
-	GameTooltip:AddLine("Click: open or close the window")
-	GameTooltip:AddLine("Right-click: open or close the options")
+	ns.AddLauncherTooltip(GameTooltip)
 	if not isPlacedByEllesmereUI() then
 		GameTooltip:AddLine("Drag: move this button")
 	end
@@ -128,7 +133,7 @@ function ns.CreateMinimapButton()
 	border:SetSize(50, 50)
 	border:SetPoint("TOPLEFT")
 
-	button:SetScript("OnClick", onClick)
+	button:SetScript("OnClick", ns.LauncherClick)
 	button:SetScript("OnEnter", onEnter)
 	button:SetScript("OnLeave", GameTooltip_Hide)
 	button:SetScript("OnDragStart", onDragStart)

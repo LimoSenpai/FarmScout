@@ -387,7 +387,10 @@ local function SessionEntries(session, isShort)
 	return entries
 end
 
+-- A tab has either columns for a table, or Build(pane) and Paint() for something else,
+-- such as RouteTab.lua.
 local tabs = {}
+ns.tabs = tabs
 
 tabs.session = {
 	label = "This session",
@@ -516,7 +519,7 @@ tabs.history = {
 	end,
 }
 
-local ORDER = { "session", "spots", "history" }
+local ORDER = { "session", "spots", "route", "history" }
 
 -------------------------------------------------------------------------------
 -- The window
@@ -632,10 +635,15 @@ local function Build()
 			ns.Open(key)
 		end)
 		tab.button:SetPoint("TOPLEFT", SIDE + 4 + (i - 1) * 114, -94)
-		tab.pane = UI.Pane(window)
+		tab.pane = tab.Build and CreateFrame("Frame", nil, window) or UI.Pane(window)
 		tab.pane:SetPoint("TOPLEFT", SIDE, -PANE_TOP)
-		tab.list = CreateTable(tab.pane, tab.columns, 0, 0)
-		tab.list.onPick = Pick
+		if tab.Build then
+			tab.pane:SetPoint("BOTTOMRIGHT", -SIDE, FOOTER)
+			tab:Build(tab.pane)
+		else
+			tab.list = CreateTable(tab.pane, tab.columns, 0, 0)
+			tab.list.onPick = Pick
+		end
 	end
 	window.panel = BuildPanel()
 	window.hud = UI.Button(window, "Map HUD", 90, ns.ToggleHud)
@@ -700,6 +708,11 @@ function ns.Refresh()
 		tab.pane:SetShown(key == currentTab)
 	end
 	local tab, panel = tabs[currentTab], window.panel
+	if tab.Paint then
+		panel:Hide()
+		tab:Paint()
+		return
+	end
 	local entries = tab:GetEntries()
 	local key = picked[currentTab]
 	local details = key and tab:GetDetails(key)

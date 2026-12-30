@@ -74,9 +74,11 @@ local function CreateSwitch(parent, setting)
 		Paint()
 	end)
 	switch:SetScript("OnShow", Paint)
+	switch.Paint = Paint
 	ns.WithAccent(Paint)
 	return switch
 end
+UI.Switch = CreateSwitch
 
 -- Each click takes the next value.
 local function CreateChoice(parent, setting)

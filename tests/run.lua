@@ -3,7 +3,7 @@ local now, frames, printed = 1000, {}, {}
 local position, secret, fishing, lootGUID = { 0.4567, 0.1234 }, false, false, "GameObject-0-1-2-3-4-5"
 local vendor = { [10] = 50, [20] = 700 }
 
-format, strtrim = string.format, function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
+format, strmatch, strtrim = string.format, string.match, function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 SlashCmdList, Enum = {}, { ItemClass = { Weapon = 2, Armor = 4 } }
 GetTime = function() return now end
 GetServerTime = function() return 1700000000 + now end
@@ -20,7 +20,15 @@ C_Map = {
 		return position and { GetXY = function() return position[1], position[2] end }
 	end,
 	GetMapInfo = function(id) return { name = "Map " .. id } end,
+	GetMapWorldSize = function(id) if id == 8 then return 3000, 2000 end return 1000, 800 end,
+	GetMapArtLayers = function() return { { layerWidth = 1002, layerHeight = 668, tileWidth = 256, tileHeight = 256 } } end,
+	GetMapArtLayerTextures = function() return { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 } end,
 }
+C_MapExplorationInfo = { GetExploredMapTextures = function()
+	return { { textureWidth = 300, textureHeight = 200, offsetX = 10, offsetY = 20, fileDataIDs = { 13, 14 } } }
+end }
+GetPlayerFacing = function() return 1 end
+securecallfunction = function(f, ...) return f(...) end
 C_Item = {
 	GetItemInfoInstant = function(link)
 		local id = tonumber(link:match("item:(%d+)"))
@@ -34,8 +42,7 @@ C_Item = {
 }
 -- A frame, texture or text. It keeps texts, scripts and whether it is shown, checks its
 -- anchors, and ignores the rest. A method the game doesn't have goes unnoticed here.
-local Region = {}
-local lines = 0
+local Region, lines, textures = {}, {}, {}
 local function New(parent)
 	return setmetatable({ events = {}, scripts = {}, shown = true, parent = parent }, {
 		__index = function(_, key)
@@ -88,7 +95,6 @@ function Region:EnableMouseWheel(on) self.wheel = on end
 function Region:IsMouseWheelEnabled() return self.wheel ~= false end
 function Region:IsForbidden() return false end
 function Region:SetMaskTexture(mask) self.mask = mask end
-function Region:CreateLine() lines = lines + 1; return New(self) end
 function Region:SetWidth(width) assert(width > 0, "width") end
 function Region:SetTextScale(scale) assert(scale > 0 and scale <= 1, "scale") end
 function Region:GetUnboundedStringWidth() return 7 * #(self.text or "") end
@@ -99,7 +105,13 @@ function Region:GetLeft() return 5 end
 function Region:GetTop() return 6 end
 function Region:GetBottom() return 100 end
 function Region:GetCenter() return self.center or 50, 50 end
-function Region:CreateTexture() return New(self) end
+function Region:SetStartPoint(_, _, x, y) self.from = { x, y } end
+function Region:SetEndPoint(_, _, x, y) self.to = { x, y } end
+function Region:GetScale() return self.scale or 1 end
+function Region:SetScale(scale) assert(scale > 0, "scale"); self.scale = scale end
+function Region:SetTexture(file) self.file = file end
+function Region:CreateLine() local line = New(self); lines[#lines + 1] = line; return line end
+function Region:CreateTexture() local texture = New(self); textures[#textures + 1] = texture; return texture end
 function Region:CreateFontString() return New(self) end
 local named, tickers = {}, {}
 CreateFrame = function(_, name, parent, template)
@@ -134,7 +146,6 @@ end
 local cvars, instance, fighting = { rotateMinimap = "0" }, false, false
 C_CVar = { GetCVar = function(name) return cvars[name] end, SetCVar = function(name, value) cvars[name] = value end }
 IsInInstance, InCombatLockdown = function() return instance end, function() return fighting end
-C_Map.GetMapWorldSize = function() return 1000, 800 end
 CreateVector2D = function(x, y) return { x = x, y = y } end
 -- The world counts north and west, in yards
 C_Map.GetWorldPosFromMapPos = function(_, at)
@@ -158,13 +169,13 @@ local function Fire(event, ...)
 	end
 end
 local function Load(locale)
-	frames, named, tickers = {}, {}, {}
+	frames, named, tickers, LibStub = {}, {}, {}, nil
 	LOOT_ITEM_SELF = locale and "Ihr erhaltet Beute: %1$s." or "You receive loot: %s."
 	LOOT_ITEM_SELF_MULTIPLE = locale and "Ihr erhaltet Beute: %1$sx%2$d." or "You receive loot: %sx%d."
 	GOLD_AMOUNT, SILVER_AMOUNT, COPPER_AMOUNT = "%d Gold", "%d Silver", "%d Copper"
 	local ns = {}
 	for line in io.lines("FarmScout.toc") do
-		if line:match("%.lua%s*$") then assert(loadfile(strtrim(line)))("FarmScout", ns) end
+		if line:match("%.lua%s*$") then assert(loadfile((strtrim(line):gsub("\\", "/"))))("FarmScout", ns) end
 	end
 	Fire("ADDON_LOADED", "FarmScout")
 	Fire("PLAYER_LOGIN")
@@ -304,21 +315,65 @@ for _, r in ipairs(Rows()) do if type(r.key) == "number" then shown = shown or r
 shown.scripts.OnClick(shown); Same(window.panel.note.text, "Tester – Realm", "history panel")
 slash(""); Same(window:IsShown(), false, "closes")
 
+-- The route: its numbers, the tab and the world map
+local function Shown(list, file)
+	local count = 0
+	for _, thing in ipairs(list) do if thing.shown and (not file or tostring(thing.file):find(file, 1, true)) then count = count + 1 end end
+	return count
+end
+FarmScoutDB.spots[8] = {}
+for i, place in ipairs({ { 20, 20 }, { 60, 20 }, { 60, 80 }, { 20, 80 } }) do
+	FarmScoutDB.spots[8][place[1] .. ":" .. place[2]] = { x = place[1], y = place[2], visits = i, kinds = { node = i }, items = {}, last = 1 }
+end
+FarmScoutDB.fights[8] = { ["40:50"] = { x = 40, y = 50, count = 2 }, ["41:51"] = { x = 41, y = 51, count = 2 }, ["80:80"] = { x = 80, y = 80, count = 1 } }
+ns.Changed()
+local route = ns.GetRoute(8)
+Same(#route.stops, 4, "stops"); Same(math.floor(route.length + 0.5), 4800, "length"); Same(route.visits, 10, "visits at the stops")
+Same(#ns.GetEnemyAreas(8), 1, "enemy areas"); Same(math.floor(ns.GetEnemyAreas(8)[1].x * 100), 41, "middle of an area")
+slash("route"); local tab = ns.tabs.route
+Same(window.panel:IsShown(), false, "no side panel"); Same(tab.title.text, "Map 7", "starts where you are")
+tab.next.scripts.OnClick(); Same(tab.title.text, "Map 8", "next zone")
+Same(tab.stops.text, "4", "stops shown"); Same(tab.length.text, "4800 yards", "length shown")
+Same(Shown(textures, "glow.png"), 1, "red area"); Same(Shown(textures, "switch-knob") >= 8, true, "dots"); Same(Shown(lines) > 20, true, "dashes")
+tab.switches[1].scripts.OnClick(tab.switches[1]); ns.Refresh(); Same(Shown(textures, "glow.png"), 0, "enemy areas off")
+ns.SetSetting("routeEnemies", true); ns.SetSetting("routeSpots", true); ns.SetSetting("routeSpots", false)
+ns.tabs.route.back.scripts.OnClick(); Same(Shown(lines), 0, "no route, no lines")
+window:Hide()
+
+local canvas, mapID = New(), 8
+WorldMapFrame = New(); WorldMapFrame.GetMapID = function() return mapID end
+WorldMapFrame.GetPinFrameLevelsManager = function() end
+WorldMapFrame.ScrollContainer = New(); WorldMapFrame.ScrollContainer.Child = canvas
+Fire("PLAYER_LOGIN")
+local watcher = frames[#frames]
+local function Look() watcher.scripts.OnUpdate(watcher, 0.1) end
+Look(); Same(Shown(lines) > 20, true, "world map route"); Same(Shown(textures, "glow.png"), 2, "red areas of the tab and the world map")
+ns.SetSetting("worldMapRoute", false); Look(); Same(Shown(lines), 0, "world map route off")
+ns.SetSetting("worldMapRoute", true); canvas.scale = 2; Look(); Same(Shown(lines) > 20, true, "zoomed in")
+local view
+for _, frame in ipairs(frames) do if frame.parent == canvas then view = frame end end
+Same(view.scale, 0.5, "zoom undone"); Same(view:IsShown(), true, "on the map")
+mapID = 99; Look(); Same(view:IsShown(), false, "nothing on other maps")
+mapID = 8; ns.SetSetting("worldMap", false); Look(); Same(view:IsShown(), false, "turned off")
+WorldMapFrame = nil
+
 -- The minimap button and the options
 local button = named.FarmScoutMinimapButton
 Same(button:IsShown(), true, "minimap button")
 button.scripts.OnClick(button, "LeftButton"); Same(window:IsShown(), true, "button opens the window")
 button.scripts.OnEnter(button)
 button.scripts.OnClick(button, "RightButton"); Same(named.FarmScoutOptions:IsShown(), true, "options")
+local entry = LibStub("LibDataBroker-1.1"):GetDataObjectByName("FarmScout")
+entry.OnTooltipShow(button); entry.OnClick(button, "LeftButton"); Same(window:IsShown(), false, "data broker")
 ns.SetSetting("minimapButton", false); Same(button:IsShown(), false, "button turned off")
-Same(#LimoUIPages.FarmScout.groups[1].options, 10, "options in LimoUI")
+Same(#LimoUIPages.FarmScout.groups[1].options, 11, "options in LimoUI")
 local points = button.points
 button:SetParent(UIParent); ns.SetSetting("minimapButton", true)
 Same(button.points, points, "left alone while the HUD has the minimap")
 
 -- An empty first start
 FarmScoutDB, MarketKeeper = nil, nil; ns = Load()
-for _, tab in ipairs({ "session", "spots", "history" }) do ns.Open(tab) end
+for _, tab in ipairs({ "session", "spots", "route", "history" }) do ns.Open(tab) end
 Same(ns.Money(1234567), "123 |cffffd35ag|r", "gold"); Same(ns.Money(1234), "12 |cffc7c7cfs|r 34 |cffeda55fc|r", "silver")
 
 -- EllesmereUI hands its look over before or after the window is made
@@ -401,7 +456,7 @@ for _, place in ipairs({ { 0.3, 0.2 }, { 0.3, 0.3 } }) do
 	position = place; now = now + 10
 	Fire("LOOT_READY"); Fire("CHAT_MSG_LOOT", "You receive loot: " .. Link(10) .. "."); Fire("LOOT_CLOSED")
 end
-hud.scripts.OnUpdate(hud, 0.1); Same(lines > 5, true, "route drawn")
+hud.scripts.OnUpdate(hud, 0.1); Same(#lines > 5, true, "route drawn")
 Minimap:SetPoint("TOPLEFT", cluster, "TOPLEFT", 0, 0); Same(Borrowed(), true, "comes back when moved")
 late:SetParent(Minimap); Fire("PLAYER_ENTERING_WORLD"); Same(late:GetParent() ~= Minimap, true, "put away again")
 ns.SetSetting("hudRotate", false); Same(cvars.rotateMinimap, "0", "north up"); ns.SetSetting("hudRotate", true)
@@ -410,8 +465,8 @@ ns.SetSetting("hudMapOpacity", 0); Same(Minimap:GetAlpha(), 0, "no terrain")
 Minimap:SetAlpha(1); Same(Minimap:GetAlpha(), 0, "no flash")
 fighting = true; Minimap:SetAlpha(1); Same(Minimap:GetAlpha(), 0, "no terrain in a fight"); fighting = false
 ns.SetSetting("hudRings", false); ns.SetSetting("hudNodeRange", 0); hud.scripts.OnUpdate(hud, 0.1)
-local drawn = lines
-ns.SetSetting("hudNodeRange", 90); hud.scripts.OnUpdate(hud, 0.1); Same(lines, drawn, "lines are used again")
+local drawn = #lines
+ns.SetSetting("hudNodeRange", 90); hud.scripts.OnUpdate(hud, 0.1); Same(#lines, drawn, "lines are used again")
 position = { 0.32, 0.3 }; hud.scripts.OnUpdate(hud, 0.1)
 fighting = true; slash("hud"); Same(ns.IsHudShown(), true, "waits in a fight")
 fighting = false; Fire("PLAYER_REGEN_ENABLED"); CheckReturned("closed after the fight")
