@@ -2,15 +2,18 @@
 
 FarmScout is a World of Warcraft addon in the LimoUI Suit. It records what you farm: loot, value and gold per hour for each session.
 
-- `/farmscout start` starts a session.
+Open the window with the minimap button or `/farmscout`. It has three tabs: this session, the best spots and the history. Right-click the minimap button for the options.
+
+- `/farmscout start` starts a session and opens the window.
+- `/farmscout pause` pauses it, or lets it go on. Paused, neither time nor loot counts.
 - `/farmscout stop` stops and saves it.
-- `/farmscout show` shows the running session, or the last one.
+- `/farmscout options` opens the options.
 
 A session goes on after a relog or `/reload`. Only time in the game counts.
 
 Items count at their vendor price. If MarketKeeper is installed and offers `MarketKeeper.GetPrice(itemID)`, returning copper for one item or nil, FarmScout uses that price instead. MarketKeeper 1.0.0 doesn't offer it yet.
 
-FarmScout also saves where you gathered on each map, so that it can show the best spots later.
+For the best spots, each map is divided into areas of 10% of its width and height. FarmScout saves what you loot in an area and how long you are there. Gold per hour shows after 5 minutes in an area.
 
 ## Tests
 

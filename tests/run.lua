@@ -19,35 +19,94 @@ C_Map = {
 	GetPlayerMapPosition = function()
 		return position and { GetXY = function() return position[1], position[2] end }
 	end,
+	GetMapInfo = function(id) return { name = "Map " .. id } end,
 }
-C_CurrencyInfo = { GetCoinTextureString = function(c) return c .. "c" end }
 C_Item = {
 	GetItemInfoInstant = function(link)
 		local id = tonumber(link:match("item:(%d+)"))
 		if id then return id, "", "", "", 1, id == 20 and 4 or 7 end
 	end,
+	GetItemIconByID = function() return 1 end,
 	GetItemInfo = function(link)
-		local id = tonumber(link:match("item:(%d+)"))
-		if vendor[id] then return "n", link, 1, 1, 1, "", "", 1, "", 1, vendor[id] end
+		local id = tonumber(link) or tonumber(link:match("item:(%d+)"))
+		if vendor[id] then return "n", "|Hitem:" .. id .. "|h[Thing " .. id .. "]|h", 1, 1, 1, "", "", 1, "", 1, vendor[id] end
 	end,
 }
-CreateFrame = function()
-	local frame = { events = {} }
-	function frame:RegisterEvent(e) self.events[e] = true end
-	function frame:SetScript(_, f) self.f = f end
+-- A frame, texture or text. It keeps texts, scripts and whether it is shown, checks its
+-- anchors, and ignores the rest. A method the game doesn't have goes unnoticed here.
+local Region = {}
+local function New(parent)
+	return setmetatable({ events = {}, scripts = {}, shown = true, parent = parent }, {
+		__index = function(_, key)
+			if Region[key] then return Region[key] end
+			if type(key) == "string" and key:match("^%u") and not ({ ScrollBar = 1, NineSlice = 1, Bg = 1, PortraitContainer = 1, TitleContainer = 1 })[key] then
+				return function() end
+			end
+		end,
+	})
+end
+function Region:RegisterEvent(e) self.events[e] = true end
+function Region:SetScript(name, f) self.scripts[name] = f end
+function Region:HookScript(name, f) self.scripts[name] = f end
+function Region:GetScript(name) return self.scripts[name] end
+function Region:SetText(text) self.text = tostring(text) end
+function Region:Show()
+	local wasShown = self.shown
+	self.shown = true
+	if not wasShown and self.scripts.OnShow then self.scripts.OnShow(self) end
+end
+function Region:Hide() self.shown = false end
+function Region:SetShown(shown) if shown then self:Show() else self:Hide() end end
+function Region:IsShown() return self.shown end
+function Region:GetParent() return self.parent end
+function Region:SetParent(parent) self.parent = parent end
+function Region:SetPoint(point, a, b, c, d)
+	assert(type(point) == "string", "anchor")
+	for _, value in pairs({ c, d }) do assert(type(value) == "number", "offset") end
+	self.points = (self.points or 0) + 1
+end
+function Region:SetWidth(width) assert(width > 0, "width") end
+function Region:SetTextScale(scale) assert(scale > 0 and scale <= 1, "scale") end
+function Region:GetUnboundedStringWidth() return 7 * #(self.text or "") end
+function Region:GetWidth() return 200 end
+function Region:GetHeight() return 200 end
+function Region:GetFrameLevel() return 1 end
+function Region:GetLeft() return 5 end
+function Region:GetTop() return 6 end
+function Region:CreateTexture() return New(self) end
+function Region:CreateFontString() return New(self) end
+local named, tickers = {}, {}
+CreateFrame = function(_, name, parent, template)
+	local frame = New(parent)
+	if template == "ButtonFrameTemplate" then frame.Inset, frame.CloseButton = New(frame), New(frame) end
+	if template == "ScrollFrameTemplate" then frame.ScrollBar = New(frame) end
+	if name then named[name] = frame end
 	frames[#frames + 1] = frame
 	return frame
 end
+UIParent, Minimap, GameTooltip, UISpecialFrames = New(), New(), New(), {}
+ButtonFrameTemplate_HidePortrait, ButtonFrameTemplate_HideButtonBar = function() end, function() end
+StaticPopupDialogs, SOUNDKIT, PlaySound = {}, {}, function() end
+C_Timer = {
+	NewTicker = function(_, f) tickers[#tickers + 1] = f end,
+	After = function(_, f) f() end,
+}
+C_ClassColor = { GetClassColor = function(class, extra)
+	assert(class == "PRIEST" and extra == nil, "class color")
+	return { GetRGB = function() return 1, 1, 1 end, WrapTextInColorCode = function(_, text) return text end }
+end }
+BreakUpLargeNumbers = function(n) return tostring(n) end
+date = os.date
 local realPrint = print
 print = function(s) printed[#printed + 1] = s end
 
 local function Fire(event, ...)
 	for _, frame in ipairs(frames) do
-		if frame.events[event] then frame.f(frame, event, ...) end
+		if frame.events[event] then frame.scripts.OnEvent(frame, event, ...) end
 	end
 end
 local function Load(locale)
-	frames = {}
+	frames, named, tickers = {}, {}, {}
 	LOOT_ITEM_SELF = locale and "Ihr erhaltet Beute: %1$s." or "You receive loot: %s."
 	LOOT_ITEM_SELF_MULTIPLE = locale and "Ihr erhaltet Beute: %1$sx%2$d." or "You receive loot: %sx%d."
 	GOLD_AMOUNT, SILVER_AMOUNT, COPPER_AMOUNT = "%d Gold", "%d Silver", "%d Copper"
@@ -112,7 +171,6 @@ s = ns.GetSession()
 Same(s.seconds, 1800, "seconds over a relog"); Same(s.goldPerHour, s.value * 2, "gold per hour")
 Fire("CHAT_MSG_LOOT", "Ihr erhaltet Beute: " .. Link(10) .. "x2.")
 Same(ns.GetSession().items[3].count, 8, "other language")
-slash("show"); Same(#printed, 5, "show lines")
 
 -- Market prices win, broken ones don't hurt, and a finished session keeps its value
 local vendorValue = ns.GetSession().value
@@ -136,4 +194,79 @@ for _ = 1, 3 do
 end
 Same(#ns.GetHistory(), 2, "history limit")
 Same(ns.GetHistory()[2].items["battlepet:5:1"].count, 1, "battle pet")
+
+-- Pausing: neither time nor loot counts, also over a relog
+position = { 0.52, 0.38 }
+slash("start"); now = now + 10
+slash("pause"); now = now + 100
+Same(ns.GetSession().paused, true, "paused"); Same(ns.GetSession().seconds, 10, "paused time")
+Fire("CHAT_MSG_LOOT", "Ihr erhaltet Beute: " .. Link(10) .. "."); Same(#ns.GetSession().items, 0, "paused loot")
+Same(ns.GetSpots(7)["52:38"], nil, "paused spot")
+Fire("PLAYER_LOGOUT"); ns = Load(true); now = now + 50
+Same(ns.GetSession().seconds, 10, "paused over a relog")
+slash("pause"); now = now + 5; Same(ns.GetSession().seconds, 15, "goes on")
+
+-- Areas: time in them, a new visit after a while, and gold per hour once it says something
+local function Farm(seconds) for _ = 1, seconds / 5 do now = now + 5; tickers[1]() end end
+vendor[10] = 50
+tickers[1]()
+Fire("CHAT_MSG_LOOT", "Ihr erhaltet Beute: " .. Link(10) .. "x4."); Farm(100)
+local function Area()
+	for _, area in ipairs(ns.GetBestAreas()) do if area.x == 52 then return area end end
+end
+Same(Area().goldPerHour, nil, "too early"); Same(Area().seconds, 100, "time there")
+position = { 0.95, 0.95 }; Farm(700); position = { 0.52, 0.38 }; Farm(200)
+Same(Area().visits, 2, "visits"); Same(Area().seconds, 300, "time over two visits")
+Same(Area().goldPerHour, 2400, "area rate"); Same(ns.GetBestAreas()[1].x, 52, "best first")
+Same(ns.GetSession().mapID, 7, "zone")
+
+-- The window: every tab and side panel, with loot, without, and after a click
+now = now + 1; slash("")
+local window = named.FarmScoutWindow
+Same(window:IsShown(), true, "opens"); Same(window.stop:IsShown(), true, "stop button")
+Same(window.time.text, ns.Duration(ns.GetSession().seconds), "time shown")
+Same(window.pause.text, "Pause", "pause button"); window.pause.scripts.OnClick()
+Same(window.pause.text, "Resume", "resume button"); window.pause.scripts.OnClick()
+local function Rows()
+	local rows = {}
+	for _, frame in ipairs(frames) do if frame.cells and frame.shown and frame.key then rows[#rows + 1] = frame end end
+	return rows
+end
+ns.Open("spots"); local row = Rows()[1]
+Same(row.cells[1].text:match("^Map 7") ~= nil, true, "spot name"); row.scripts.OnClick(row)
+Same(window.panel:IsShown(), true, "side panel"); Same(window.panel.title.text, "Map 7 52, 38", "panel title")
+row.scripts.OnClick(row); Same(window.panel:IsShown(), false, "side panel closes")
+window.new.scripts.OnClick(); Same(ns.IsRunning(), true, "new session"); Same(#ns.GetSession().items, 0, "starts empty")
+slash("stop"); Same(window.stop:IsShown(), false, "no stop button"); Same(window.new.text, "Start session", "start button")
+ns.Open("history"); local shown
+for _, r in ipairs(Rows()) do if type(r.key) == "number" then shown = shown or r end end
+shown.scripts.OnClick(shown); Same(window.panel.note.text, "Tester – Realm", "history panel")
+slash(""); Same(window:IsShown(), false, "closes")
+
+-- The minimap button and the options
+local button = named.FarmScoutMinimapButton
+Same(button:IsShown(), true, "minimap button")
+button.scripts.OnClick(button, "LeftButton"); Same(window:IsShown(), true, "button opens the window")
+button.scripts.OnEnter(button)
+button.scripts.OnClick(button, "RightButton"); Same(named.FarmScoutOptions:IsShown(), true, "options")
+ns.SetSetting("minimapButton", false); Same(button:IsShown(), false, "button turned off")
+Same(#LimoUIPages.FarmScout.groups[1].options, 3, "options in LimoUI")
+local points = button.points
+button:SetParent(UIParent); ns.SetSetting("minimapButton", true)
+Same(button.points, points, "left alone while the HUD has the minimap")
+
+-- An empty first start
+FarmScoutDB, MarketKeeper = nil, nil; ns = Load()
+for _, tab in ipairs({ "session", "spots", "history" }) do ns.Open(tab) end
+Same(ns.Money(1234567), "123 |cffffd35ag|r", "gold"); Same(ns.Money(1234), "12 |cffc7c7cfs|r 34 |cffeda55fc|r", "silver")
+
+-- EllesmereUI hands its look over before or after the window is made
+local calls = 0
+local skin = setmetatable({ GetAccentColor = function() return 0, 1, 0 end }, { __index = function() return function() calls = calls + 1 end end })
+local handOver
+CreateColor = function() end
+EllesmereUI = { RegisterSkin = function(_, f) handOver = f end }
+FarmScoutDB = nil; ns = Load(); ns.Open("spots"); handOver(skin)
+Same(ns.IsSkinned(), true, "skinned"); Same(calls > 20, true, "painted")
+ns.ToggleOptions(); ns.Open("history")
 realPrint("All tests passed")
