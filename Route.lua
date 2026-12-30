@@ -9,6 +9,9 @@ local SAME_PLACE = 1.5 -- In percent of the map. You rarely stand on the same sp
 local BEGINNINGS = 3 -- More of them find a slightly shorter round, but take longer
 local DASH, GAP = 8, 7
 local MAX_DASHES = 250
+local ARROW_ROOM = 24 -- Shorter legs have no space for an arrow
+local ARROW_EVERY = 120 -- On long legs
+local ARROW_EDGE = 8 -- An arrow doesn't stick out of the map
 
 -- Places closer together than SAME_PLACE count as one. Returns them in yards.
 local function PickStops(spots, width, height)
@@ -248,6 +251,28 @@ function ns.EachDash(route, x, y, facing, pixelsPerYard, half, draw)
 					draw(x1 + alongX * a, y1 + alongY * a, x1 + alongX * b, y1 + alongY * b)
 				end
 				dash = dash + DASH + GAP
+			end
+		end
+	end
+end
+
+-- Calls draw(x, y, alongX, alongY) for every arrow in view: its place in pixels from the
+-- center and its direction, with y going up. Takes the same as ns.EachDash.
+function ns.EachArrow(route, x, y, facing, pixelsPerYard, half, draw)
+	local Project = Projector(x, y, facing, pixelsPerYard)
+	local edge = half - ARROW_EDGE
+	for index, stop in ipairs(route) do
+		local x1, y1 = Project(stop)
+		local x2, y2 = Project(route[index % #route + 1])
+		local length = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+		if length >= ARROW_ROOM then
+			local count = math.max(1, math.floor(length / ARROW_EVERY))
+			for number = 1, count do
+				local part = (number - 0.5) / count
+				local atX, atY = x1 + (x2 - x1) * part, y1 + (y2 - y1) * part
+				if math.abs(atX) <= edge and math.abs(atY) <= edge then
+					draw(atX, atY, (x2 - x1) / length, (y2 - y1) / length)
+				end
 			end
 		end
 	end

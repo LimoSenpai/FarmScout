@@ -5,6 +5,7 @@ Changes since the last release go under Unreleased and become the release notes.
 ## Unreleased
 
 - Tracker window with tabs for this session, the best spots, the route and the history. Click a spot or an old session for its loot at the side.
+- Map HUD: a see-through map around your character with herbs, ore and a route between the places where you gathered before. Below it are your gold per hour, the session's value and time, and your latest loot. It also shows your trail, distance rings and the range at which herbs and ore show up. Close it with the X on the numbers, and drag the numbers where you like. It also opens and closes in the window, with `/farmscout hud` or with a key of your choice.
 - See your whole route on the zone's map, with the areas where you often get into fights in red: on the Route tab of the window and on the game's world map. Arrows show the direction. You can zoom, move and enlarge the map in the window, and the FarmScout button beside the world map has a menu for what you see there.
 - FarmScout is a data broker, so you can add it to EllesmereUI DataBars (in its Plugin list) and other broker displays. A click opens the window, a right click the options.
 - Minimap button: click it to open the window, right-click it for the options. It can be turned off.
