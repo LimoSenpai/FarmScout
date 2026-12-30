@@ -93,9 +93,10 @@ UI.Switch = CreateSwitch
 local function CreateChoice(parent, setting)
 	local button
 	local function Paint()
-		button:SetText(ns.GetSetting(setting.key))
+		local value = ns.GetSetting(setting.key)
+		button:SetText(setting.names and setting.names[value] or value)
 	end
-	button = UI.Button(parent, "", 60, function()
+	button = UI.Button(parent, "", setting.names and 90 or 60, function()
 		local index = 0
 		for i, value in ipairs(setting.choices) do
 			if value == ns.GetSetting(setting.key) then
@@ -180,7 +181,7 @@ local function DescribeForLimoUI()
 		if setting.choices then
 			entry.choices = {}
 			for _, value in ipairs(setting.choices) do
-				table.insert(entry.choices, { value, tostring(value) })
+				table.insert(entry.choices, { value, setting.names and setting.names[value] or tostring(value) })
 			end
 		end
 		table.insert(list, entry)

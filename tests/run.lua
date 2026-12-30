@@ -399,11 +399,15 @@ local button = named.FarmScoutMinimapButton
 Same(button:IsShown(), true, "minimap button")
 button.scripts.OnClick(button, "LeftButton"); Same(window:IsShown(), true, "button opens the window")
 button.scripts.OnEnter(button)
+local hudClicks, toggleHud = 0, ns.ToggleHud
+ns.ToggleHud = function() hudClicks = hudClicks + 1 end
+button.scripts.OnClick(button, "RightButton"); Same(hudClicks, 1, "right-click opens the HUD"); ns.ToggleHud = toggleHud
+ns.SetSetting("rightClick", "options"); button.scripts.OnEnter(button)
 button.scripts.OnClick(button, "RightButton"); Same(named.FarmScoutOptions:IsShown(), true, "options")
 local entry = LibStub("LibDataBroker-1.1"):GetDataObjectByName("FarmScout")
 entry.OnTooltipShow(button); entry.OnClick(button, "LeftButton"); Same(window:IsShown(), false, "data broker")
 ns.SetSetting("minimapButton", false); Same(button:IsShown(), false, "button turned off")
-Same(#LimoUIPages.FarmScout.groups[1].options, 12, "options in LimoUI")
+Same(#LimoUIPages.FarmScout.groups[1].options, 13, "options in LimoUI")
 local points = button.points
 button:SetParent(UIParent); ns.SetSetting("minimapButton", true)
 Same(button.points, points, "left alone while the HUD has the minimap")

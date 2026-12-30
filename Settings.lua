@@ -1,5 +1,6 @@
 -- The settings as plain data. The options window and LimoUI list them from here.
 --   choices      the values to pick from; without it, the setting is on or off
+--   names        what the choices are called, if they need a name
 --   apply        runs after a change
 --   needsReload  the change only shows after a reload
 --   isHidden     whether to leave the setting out
@@ -27,10 +28,18 @@ ns.settings = {
 		key = "minimapButton",
 		default = true,
 		label = "Show a minimap button",
-		explanation = "Click it to open FarmScout, right-click it for these options, and drag it to move it.",
+		explanation = "Click it to open FarmScout, and drag it to move it.",
 		apply = function()
 			ns.UpdateMinimapButton()
 		end,
+	},
+	{
+		key = "rightClick",
+		default = "hud",
+		choices = { "hud", "options" },
+		names = { hud = "Map HUD", options = "Options" },
+		label = "Right-click opens",
+		explanation = "What a right-click on the minimap button, or on FarmScout in a data broker display, opens and closes.",
 	},
 	{
 		key = "hudMapSize",
