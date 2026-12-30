@@ -22,6 +22,7 @@ Fights.lua
 Skin.lua
 Utils\LimoUINews.lua
 Utils\ReleaseNotes.lua
+Waypoint.lua
 Window.lua
 Options.lua
 Minimap.lua

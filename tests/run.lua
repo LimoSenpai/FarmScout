@@ -14,16 +14,23 @@ GetRealmName = function() return "Realm" end
 issecretvalue = function() return secret end
 IsFishingLoot = function() return fishing end
 GetLootSourceInfo = function() return lootGUID, 1 end
+local waypoint, tracked
 C_Map = {
 	GetBestMapForUnit = function() return 7 end,
 	GetPlayerMapPosition = function()
 		return position and { GetXY = function() return position[1], position[2] end }
 	end,
 	GetMapInfo = function(id) return { name = "Map " .. id } end,
+	GetUserWaypoint = function() return waypoint end,
+	SetUserWaypoint = function(point) waypoint = point; return true end,
+	ClearUserWaypoint = function() waypoint = nil end,
+	CanSetUserWaypointOnMap = function(id) return id == 7 end,
 	GetMapWorldSize = function(id) if id == 8 then return 3000, 2000 end return 1000, 800 end,
 	GetMapArtLayers = function() return { { layerWidth = 1002, layerHeight = 668, tileWidth = 256, tileHeight = 256 } } end,
 	GetMapArtLayerTextures = function() return { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 } end,
 }
+UiMapPoint = { CreateFromCoordinates = function(id, x, y) return { uiMapID = id, position = { x = x, y = y } } end }
+C_SuperTrack = { SetSuperTrackedUserWaypoint = function(on) tracked = on end }
 C_MapExplorationInfo = { GetExploredMapTextures = function()
 	return { { textureWidth = 300, textureHeight = 200, offsetX = 10, offsetY = 20, fileDataIDs = { 13, 14 } } }
 end }
@@ -317,12 +324,18 @@ end
 ns.Open("spots"); local row = Rows()[1]
 Same(row.cells[1].text:match("^Map 7") ~= nil, true, "spot name"); row.scripts.OnClick(row)
 Same(window.panel:IsShown(), true, "side panel"); Same(window.panel.title.text, "Map 7 52, 38", "panel title")
+local pointer = window.panel.waypoint
+Same(pointer:IsShown(), true, "waypoint button"); pointer.scripts.OnClick()
+Same(waypoint.uiMapID, 7, "waypoint map"); Same(waypoint.position.x, 0.52, "waypoint place"); Same(tracked, true, "tracked")
+Same(pointer.text, "Remove waypoint", "can be removed"); pointer.scripts.OnClick()
+Same(waypoint, nil, "removed"); Same(pointer.text, "Set waypoint", "can be set")
+ns.ToggleWaypoint(8, 1, 1); Same(waypoint, nil, "not on every map"); Same(printed[#printed]:match("allow") ~= nil, true, "says so")
 row.scripts.OnClick(row); Same(window.panel:IsShown(), false, "side panel closes")
 window.new.scripts.OnClick(); Same(ns.IsRunning(), true, "new session"); Same(#ns.GetSession().items, 0, "starts empty")
 slash("stop"); Same(window.stop:IsShown(), false, "no stop button"); Same(window.new.text, "Start session", "start button")
 ns.Open("history"); local shown
 for _, r in ipairs(Rows()) do if type(r.key) == "number" then shown = shown or r end end
-shown.scripts.OnClick(shown); Same(window.panel.note.text, "Tester – Realm", "history panel")
+shown.scripts.OnClick(shown); Same(window.panel.note.text, "Tester – Realm", "history panel"); Same(window.panel.waypoint:IsShown(), false, "no waypoint to a session")
 slash(""); Same(window:IsShown(), false, "closes")
 
 -- The route: its numbers, the tab and the world map
