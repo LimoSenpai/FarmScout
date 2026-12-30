@@ -392,5 +392,5 @@ function tab:Paint()
 	self.visits:SetText(route and route.visits or 0)
 	self.note:SetText((route and "Bigger dots: you gathered there more often."
 		or "Your route shows after you gathered at three places in this zone.")
-		.. "\nRed: you often got into fights there.\nTurn the mouse wheel to zoom, and drag the map to move it.")
+		.. "\nYellow to red: how often and how long you fought there.\nTurn the mouse wheel to zoom, and drag the map to move it.")
 end

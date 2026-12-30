@@ -13,7 +13,7 @@ The first release. FarmScout records what you farm: your loot, its value and you
 ### Where to farm
 
 - Best spots ranks the areas where you loot by gold per hour. Click one to see what you get there and to set a waypoint.
-- Your route goes through the places where you gathered, once there are three in a zone. See it on the Route tab and on the world map, with the areas where you often fight in red.
+- Your route goes through the places where you gathered, once there are three in a zone. See it on the Route tab and on the world map. Areas where you fight are colored from yellow to red, by number of fights and time in combat. Enemies that spawn when you gather don't count.
 
 ### Map HUD
 

@@ -272,7 +272,8 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 			db.history = db.history or {}
 			db.spots = db.spots or {} -- Per map
 			db.areas = db.areas or {} -- Per map, see Areas.lua
-			db.fights = db.fights or {} -- Per map, see Fights.lua
+			db.combat = db.combat or {} -- Per map, see Fights.lua. Before 1.0.0 it was db.fights,
+			-- which also counted the enemies that spawn from herbs and ore
 			db.minimapAngle = db.minimapAngle or 215 -- Degrees, counterclockwise from the right
 			ns.db = db
 			ns.StartSettings()
