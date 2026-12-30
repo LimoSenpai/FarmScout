@@ -4,6 +4,14 @@ local _, ns = ...
 local UI = ns.UI
 local ROW_HEIGHT = 30
 local options -- Made when it is first opened
+local NEWS = {
+	label = "What's new",
+	explanation = "The release notes.",
+	button = "Release notes",
+	onClick = function()
+		ns.ToggleNews()
+	end,
+}
 local atLogin = {} -- The values that needsReload settings started with
 
 StaticPopupDialogs.FARMSCOUT_RELOAD = {
@@ -26,6 +34,7 @@ local function Visible()
 			table.insert(list, setting)
 		end
 	end
+	table.insert(list, NEWS)
 	return list
 end
 
@@ -121,7 +130,12 @@ local function Build()
 		name:SetPoint("LEFT", 10, 0)
 		name:SetText(setting.label)
 		UI.Tooltip(row, setting.label, setting.explanation)
-		local control = (setting.choices and CreateChoice or CreateSwitch)(row, setting)
+		local control
+		if setting.button then
+			control = UI.Button(row, setting.button, 110, setting.onClick)
+		else
+			control = (setting.choices and CreateChoice or CreateSwitch)(row, setting)
+		end
 		control:SetPoint("RIGHT", -10, 0)
 	end
 end
@@ -150,18 +164,19 @@ end
 local function DescribeForLimoUI()
 	local list = {}
 	for _, setting in ipairs(Visible()) do
-		local entry = {
-			type = setting.choices and "choice" or "switch",
-			name = setting.label,
-			tooltip = setting.explanation,
-			reload = setting.needsReload,
-			get = function()
+		local entry = { name = setting.label, tooltip = setting.explanation }
+		if setting.button then
+			entry.type, entry.text, entry.onClick = "button", setting.button, setting.onClick
+		else
+			entry.type = setting.choices and "choice" or "switch"
+			entry.reload = setting.needsReload
+			entry.get = function()
 				return ns.GetSetting(setting.key)
-			end,
-			set = function(value)
+			end
+			entry.set = function(value)
 				ns.SetSetting(setting.key, value)
-			end,
-		}
+			end
+		end
 		if setting.choices then
 			entry.choices = {}
 			for _, value in ipairs(setting.choices) do

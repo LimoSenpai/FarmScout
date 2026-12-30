@@ -44,10 +44,10 @@ C_Item = {
 -- anchors, and ignores the rest. A method the game doesn't have goes unnoticed here.
 local Region, lines, textures = {}, {}, {}
 local function New(parent)
-	return setmetatable({ events = {}, scripts = {}, shown = true, parent = parent }, {
+	return setmetatable({ events = {}, scripts = {}, isShown = true, parent = parent }, {
 		__index = function(_, key)
 			if Region[key] then return Region[key] end
-			if type(key) == "string" and key:match("^%u") and not ({ ScrollBar = 1, NineSlice = 1, Bg = 1, PortraitContainer = 1, TitleContainer = 1 })[key] then
+			if type(key) == "string" and key:match("^%u") and not ({ ScrollBar = 1, NineSlice = 1, Bg = 1, PortraitContainer = 1, TitleContainer = 1, NewBox = 1, CloseButton = 1 })[key] then
 				return function() end
 			end
 		end,
@@ -59,13 +59,17 @@ function Region:HookScript(name, f) self.scripts[name] = f end
 function Region:GetScript(name) return self.scripts[name] end
 function Region:SetText(text) self.text = tostring(text) end
 function Region:Show()
-	local wasShown = self.shown
-	self.shown = true
+	local wasShown = self.isShown
+	self.isShown = true
 	if not wasShown and self.scripts.OnShow then self.scripts.OnShow(self) end
 end
-function Region:Hide() self.shown = false end
+function Region:Hide()
+	local wasShown = self.isShown
+	self.isShown = false
+	if wasShown and self.scripts.OnHide then self.scripts.OnHide(self) end
+end
 function Region:SetShown(shown) if shown then self:Show() else self:Hide() end end
-function Region:IsShown() return self.shown end
+function Region:IsShown() return self.isShown end
 function Region:GetParent() return self.parent end
 function Region:SetParent(parent) self.parent = parent end
 function Region:SetPoint(point, a, b, c, d)
@@ -100,6 +104,7 @@ function Region:SetTextScale(scale) assert(scale > 0 and scale <= 1, "scale") en
 function Region:GetUnboundedStringWidth() return 7 * #(self.text or "") end
 function Region:GetWidth() return 200 end
 function Region:GetHeight() return 200 end
+function Region:GetStringHeight() return 14 end
 function Region:GetFrameLevel() return 1 end
 function Region:GetLeft() return 5 end
 function Region:GetTop() return 6 end
@@ -137,6 +142,9 @@ GetLocale = function() return "enUS" end
 C_TooltipInfo = { GetHyperlink = function(link)
 	return { lines = { { leftText = "Thing" }, { leftText = link:find("item:30:") and "Use: Study to increase your Midnight Mining Knowledge by 3." or "" } } }
 end }
+Mixin = function(frame, mixin) for key, value in pairs(mixin) do frame[key] = value end end
+NineSliceUtil, PixelUtil = New(), New()
+HIGHLIGHT_FONT_COLOR = { GetRGB = function() return 1, 1, 1 end }
 BreakUpLargeNumbers = function(n) return tostring(n) end
 date = os.date
 hooksecurefunc = function(object, name, hook)
@@ -174,7 +182,9 @@ local function Load(locale)
 	LOOT_ITEM_SELF_MULTIPLE = locale and "Ihr erhaltet Beute: %1$sx%2$d." or "You receive loot: %sx%d."
 	GOLD_AMOUNT, SILVER_AMOUNT, COPPER_AMOUNT = "%d Gold", "%d Silver", "%d Copper"
 	local ns = {}
+	LimoUINews = nil
 	for line in io.lines("FarmScout.toc") do
+		ns.version = line:match("^## Version: (%S+)") or ns.version
 		if line:match("%.lua%s*$") then assert(loadfile((strtrim(line):gsub("\\", "/"))))("FarmScout", ns) end
 	end
 	Fire("ADDON_LOADED", "FarmScout")
@@ -301,7 +311,7 @@ Same(window.pause.text, "Pause", "pause button"); window.pause.scripts.OnClick()
 Same(window.pause.text, "Resume", "resume button"); window.pause.scripts.OnClick()
 local function Rows()
 	local rows = {}
-	for _, frame in ipairs(frames) do if frame.cells and frame.shown and frame.key then rows[#rows + 1] = frame end end
+	for _, frame in ipairs(frames) do if frame.cells and frame.isShown and frame.key then rows[#rows + 1] = frame end end
 	return rows
 end
 ns.Open("spots"); local row = Rows()[1]
@@ -318,7 +328,7 @@ slash(""); Same(window:IsShown(), false, "closes")
 -- The route: its numbers, the tab and the world map
 local function Shown(list, file)
 	local count = 0
-	for _, thing in ipairs(list) do if thing.shown and (not file or tostring(thing.file):find(file, 1, true)) then count = count + 1 end end
+	for _, thing in ipairs(list) do if thing.isShown and (not file or tostring(thing.file):find(file, 1, true)) then count = count + 1 end end
 	return count
 end
 FarmScoutDB.spots[8] = {}
@@ -392,7 +402,7 @@ button.scripts.OnClick(button, "RightButton"); Same(named.FarmScoutOptions:IsSho
 local entry = LibStub("LibDataBroker-1.1"):GetDataObjectByName("FarmScout")
 entry.OnTooltipShow(button); entry.OnClick(button, "LeftButton"); Same(window:IsShown(), false, "data broker")
 ns.SetSetting("minimapButton", false); Same(button:IsShown(), false, "button turned off")
-Same(#LimoUIPages.FarmScout.groups[1].options, 11, "options in LimoUI")
+Same(#LimoUIPages.FarmScout.groups[1].options, 12, "options in LimoUI")
 local points = button.points
 button:SetParent(UIParent); ns.SetSetting("minimapButton", true)
 Same(button.points, points, "left alone while the HUD has the minimap")
@@ -402,6 +412,16 @@ FarmScoutDB, MarketKeeper = nil, nil; ns = Load()
 for _, tab in ipairs({ "session", "spots", "route", "history" }) do ns.Open(tab) end
 Same(ns.Money(1234567), "123 |cffffd35ag|r", "gold"); Same(ns.Money(1234), "12 |cffc7c7cfs|r 34 |cffeda55fc|r", "silver")
 
+-- What's new: not for someone new, once for everyone else, and again from the options
+local function News() return named.LimoUI_ReleaseNotes end
+Same(FarmScoutDB.seenVersion, "v" .. ns.version, "someone new has seen it, and the notes match the .toc")
+Same(News(), nil, "no news for someone new")
+FarmScoutDB.seenVersion = "v0.3.0"; ns = Load()
+Same(News():IsShown(), true, "news after an update")
+Same(#News().rows, 8, "all changes listed")
+News():Hide(); ns.ToggleNews(); Same(News():IsShown(), true, "news from the options")
+ns.ToggleNews(); Same(News():IsShown(), false, "news closes")
+
 -- EllesmereUI hands its look over before or after the window is made
 local calls = 0
 local skin = setmetatable({ GetAccentColor = function() return 0, 1, 0 end }, { __index = function() return function() calls = calls + 1 end end })
@@ -410,7 +430,7 @@ CreateColor = function() end
 EllesmereUI = { RegisterSkin = function(_, f) handOver = f end }
 FarmScoutDB = nil; ns = Load(); ns.Open("spots"); handOver(skin)
 Same(ns.IsSkinned(), true, "skinned"); Same(calls > 20, true, "painted")
-ns.ToggleOptions(); ns.Open("history")
+ns.ToggleOptions(); ns.Open("history"); ns.ToggleNews()
 EllesmereUI = nil
 
 -- The route: near places count as one, legs don't cross, and it needs three places
@@ -486,7 +506,7 @@ Same(Minimap:IsMouseEnabled(), false, "clicks go through"); Same(button:GetParen
 Same(hud.message.text:match("^No session") ~= nil, true, "no session")
 ns.StartSession(); Same(hud.message.text:match("^New area") ~= nil, true, "new area")
 position = { 0.2, 0.2 }; Fire("LOOT_READY"); Fire("CHAT_MSG_LOOT", "You receive loot: " .. Link(10) .. "x3."); Fire("LOOT_CLOSED")
-Same(hud.message.text:match("^%+3 Thing x2%.") ~= nil, true, "latest loot"); Same(hud.icon.shown, true, "icon")
+Same(hud.message.text:match("^%+3 Thing x2%.") ~= nil, true, "latest loot"); Same(hud.icon.isShown, true, "icon")
 for _, place in ipairs({ { 0.3, 0.2 }, { 0.3, 0.3 } }) do
 	position = place; now = now + 10
 	Fire("LOOT_READY"); Fire("CHAT_MSG_LOOT", "You receive loot: " .. Link(10) .. "."); Fire("LOOT_CLOSED")

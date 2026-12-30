@@ -14,4 +14,5 @@ Changes since the last release go under Unreleased and become the release notes.
 - Counts the Knowledge items you loot in a session.
 - FarmScout remembers where you loot and how long you are there, and ranks the areas by gold per hour.
 - Works with and without EllesmereUI. The options also show up in LimoUI.
+- "What's new" window after an update, shared with the other LimoUI addons. Open it again from the options.
 - New icon.
