@@ -11,6 +11,7 @@ local STRIP_WIDTH, STRIP_HEIGHT = 480, 62
 local GRAY = 0.64
 local RINGS = { 50, 100, 200 } -- In yards
 local RING_PARTS = 72 -- A ring is drawn with straight lines
+local ROUTE_PAUSE = 10 -- In seconds. Working out the route takes too long to do after every loot
 local TRAIL_STEP = 8 -- In yards
 local TRAIL_LENGTH = 200 -- In steps
 local TRAIL_GAP = 100 -- Further apart in one frame is a portal, not a walk
@@ -21,6 +22,8 @@ local trail, trailContinent = {}, nil
 local shownRings -- What the rings were drawn for
 local route, routeMap, mapWidth, mapHeight
 local isRouteOld = true
+local routeBuiltAt = 0
+local arrows, usedArrows = {}, 0
 local isWaiting = false -- For the end of a fight, to open or close
 local lastSession, lastCounts, latest = nil, {}, nil
 
@@ -48,9 +51,10 @@ local function PlaceStrip()
 end
 
 local function UpdateRoute(mapID)
-	if mapID == routeMap and not isRouteOld then
+	if mapID == routeMap and (not isRouteOld or route and GetTime() - routeBuiltAt < ROUTE_PAUSE) then
 		return
 	end
+	routeBuiltAt = GetTime()
 	routeMap = mapID
 	isRouteOld = false
 	mapWidth, mapHeight = C_Map.GetMapWorldSize(mapID)
@@ -91,6 +95,29 @@ end
 
 local function DrawDash(x1, y1, x2, y2)
 	dashes.Draw(x1, y1, x2, y2, hud.r, hud.g, hud.b, 0.85)
+end
+
+local function DrawArrow(x, y, alongX, alongY)
+	usedArrows = usedArrows + 1
+	local arrow = arrows[usedArrows]
+	if not arrow then
+		arrow = {}
+		-- A black one behind the white one makes its rim.
+		for layer, size in ipairs({ 17, 12 }) do
+			local picture = hud.route:CreateTexture(nil, "ARTWORK", nil, layer)
+			picture:SetTexture(ns.MEDIA .. "arrow.png")
+			picture:SetSize(size, size)
+			local shade = layer - 1
+			picture:SetVertexColor(shade, shade, shade, 1)
+			arrow[layer] = picture
+		end
+		arrows[usedArrows] = arrow
+	end
+	for _, picture in ipairs(arrow) do
+		picture:SetPoint("CENTER", hud.route, "CENTER", x, y)
+		picture:SetRotation(math.atan2(-alongX, alongY)) -- The picture points up
+		picture:Show()
+	end
 end
 
 -- The older, the fainter
@@ -157,6 +184,8 @@ end
 local function DrawMap()
 	dashes.Start()
 	steps.Start()
+	local arrowsBefore = usedArrows
+	usedArrows = 0
 	local radius = C_Minimap.GetViewRadius()
 	local half = hud:GetWidth() / 2
 	local pixelsPerYard = radius and not IsSecret(radius) and radius > 0 and half / radius or nil
@@ -172,6 +201,7 @@ local function DrawMap()
 			end
 			if route then
 				ns.EachDash(route, x * mapWidth, y * mapHeight, facing, pixelsPerYard, half, DrawDash)
+				ns.EachArrow(route, x * mapWidth, y * mapHeight, facing, pixelsPerYard, half, DrawArrow)
 			end
 		end
 	else
@@ -179,6 +209,11 @@ local function DrawMap()
 	end
 	dashes.Finish()
 	steps.Finish()
+	for index = usedArrows + 1, arrowsBefore do
+		for _, picture in ipairs(arrows[index]) do
+			picture:Hide()
+		end
+	end
 end
 
 -- The session only knows totals, so the latest loot is what has grown.

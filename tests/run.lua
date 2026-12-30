@@ -337,6 +337,16 @@ Same(tab.stops.text, "4", "stops shown"); Same(tab.length.text, "4800 yards", "l
 Same(Shown(textures, "glow.png"), 1, "red area"); Same(Shown(textures, "switch-knob") >= 8, true, "dots"); Same(Shown(lines) > 20, true, "dashes")
 tab.switches[1].scripts.OnClick(tab.switches[1]); ns.Refresh(); Same(Shown(textures, "glow.png"), 0, "enemy areas off")
 ns.SetSetting("routeEnemies", true); ns.SetSetting("routeSpots", true); ns.SetSetting("routeSpots", false)
+-- Zooming keeps the place under the cursor, and the window grows and shrinks
+Same(Shown(textures, "arrow.png") > 0, true, "direction")
+tab.mapPane.GetWidth = function() return 474 end; tab.mapPane.GetHeight = function() return 316 end
+local width = tab.width; tab.plus.scripts.OnClick(); Same(tab.width, width * 1.5, "zoomed in")
+tab.minus.scripts.OnClick(); tab.minus.scripts.OnClick(); Same(tab.width, width, "not smaller than the pane")
+UIParent.GetWidth, UIParent.GetHeight = function() return 1920 end, function() return 1080 end
+tab.large.scripts.OnClick(); Same(tab.large.text, "Shrink", "enlarged"); Same(math.floor(select(2, tab:GetWindowSize())), 972, "window size")
+Same(tab.width > width * 2, true, "larger map"); ns.Open("spots"); ns.Open("route")
+tab.large.scripts.OnClick(); Same(tab.width, width, "shrunk")
+for i, stop in ipairs(route.stops) do local after = route.stops[i % 4 + 1]; if stop.y < 0.5 and after.y < 0.5 then Same(after.x > stop.x, true, "clockwise") end end
 ns.tabs.route.back.scripts.OnClick(); Same(Shown(lines), 0, "no route, no lines")
 window:Hide()
 
@@ -346,15 +356,31 @@ WorldMapFrame.GetPinFrameLevelsManager = function() end
 WorldMapFrame.ScrollContainer = New(); WorldMapFrame.ScrollContainer.Child = canvas
 Fire("PLAYER_LOGIN")
 local watcher = frames[#frames]
+C_Texture = { GetAtlasInfo = function() return {} end }
+local menu, choices = {}, {}
+function menu:CreateTitle() end
+function menu:CreateDivider() end
+function menu:CreateButton() end
+function menu:CreateCheckbox(label, isOn, toggle) choices[label] = { isOn, toggle } end
+MenuUtil = { CreateContextMenu = function(owner, build) build(owner, menu) end }
 local function Look() watcher.scripts.OnUpdate(watcher, 0.1) end
 Look(); Same(Shown(lines) > 20, true, "world map route"); Same(Shown(textures, "glow.png"), 2, "red areas of the tab and the world map")
-ns.SetSetting("worldMapRoute", false); Look(); Same(Shown(lines), 0, "world map route off")
+local pin
+for _, frame in ipairs(frames) do if frame.tile then pin = frame end end
+pin.scripts.OnEnter(pin); pin.scripts.OnClick(pin)
+Same(choices["Show route"][1](), true, "ticked"); choices["Show route"][2](); Same(ns.GetSetting("worldMapRoute"), false, "menu"); Look(); Same(Shown(lines), 0, "world map route off")
 ns.SetSetting("worldMapRoute", true); canvas.scale = 2; Look(); Same(Shown(lines) > 20, true, "zoomed in")
 local view
 for _, frame in ipairs(frames) do if frame.parent == canvas then view = frame end end
 Same(view.scale, 0.5, "zoom undone"); Same(view:IsShown(), true, "on the map")
-mapID = 99; Look(); Same(view:IsShown(), false, "nothing on other maps")
-mapID = 8; ns.SetSetting("worldMap", false); Look(); Same(view:IsShown(), false, "turned off")
+QuestMapFrame = New(); QuestMapFrame.IsVisible = Region.IsShown
+for i, name in ipairs({ "QuestsTab", "EventsTab", "MapLegendTab" }) do
+	local tab = New(QuestMapFrame); QuestMapFrame[name] = tab
+	tab.IsVisible, tab.GetSize = Region.IsShown, function() return 40, 50 end
+end
+Look(); Same(pin.parent, QuestMapFrame, "beside the tabs"); QuestMapFrame:Hide(); Look(); Same(pin.parent, WorldMapFrame.ScrollContainer, "on the map")
+mapID = 99; Look(); Same(view:IsShown(), false, "nothing on other maps"); Same(pin:IsShown(), true, "button on other maps")
+mapID = 8; ns.SetSetting("worldMap", false); Look(); Same(view:IsShown(), false, "turned off"); Same(pin:IsShown(), false, "button turned off too")
 WorldMapFrame = nil
 
 -- The minimap button and the options
@@ -419,6 +445,15 @@ Same(First(0, 500, 900), nil, "out of view")
 ns.EachDash({ { x = 0, y = 400 }, { x = 1000, y = 400 }, { x = 500, y = 5000 } }, 500, 400, 0, 1, 150, function(x1, y1, x2, y2)
 	for _, value in ipairs({ x1, y1, x2, y2 }) do assert(math.abs(value) <= 150.001, "dash outside the map") end
 end)
+
+-- The arrows: from the stop in the south to the one in the north, so up, or right while facing west
+local function Arrow(facing)
+	local got = {}
+	ns.EachArrow({ { x = 500, y = 440 }, { x = 500, y = 360 }, { x = 5000, y = 400 } }, 500, 400, facing, 1, 150,
+		function(...) got[#got + 1] = { ... } end)
+	return got[1]
+end
+Same(math.floor(Arrow(0)[4] + 0.5), 1, "arrow points north"); Same(math.floor(Arrow(math.pi / 2)[3] + 0.5), 1, "arrow points right")
 
 -- The trail: 10 yards north then 10 east, with a break before the last point
 local walked = {}
@@ -488,6 +523,6 @@ Minimap.parent = holder
 local guarded = Minimap.SetParent
 Minimap.SetParent = function(self) guarded(self, holder) end
 slash("hud"); Same(ns.IsHudShown(), true, "opens beside EllesmereUI")
-Same(Minimap.anchors[#Minimap.anchors][2], named.FarmScoutHud, "still moved"); Same(holder.size[1], 90, "holder grows")
+Same(Minimap.anchors[#Minimap.anchors][2], named.FarmScoutHud, "still moved"); Same(holder.size[1], math.floor(UIParent:GetHeight() * 0.45), "holder grows")
 slash("hud"); Same(holder.size[1], 140, "holder shrinks"); Same(Minimap.anchors[1][4], -3, "moved back")
 realPrint("All tests passed")

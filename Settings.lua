@@ -82,11 +82,12 @@ ns.settings = {
 		key = "worldMap",
 		default = true,
 		label = "Route on the world map",
-		explanation = "Shows your route, with a small box to choose what you see, on the game's own map.",
+		explanation = "Shows your route on the game's own map. A button beside the map has a menu for what you see.",
 	},
 	-- These have their switches where the route is shown.
 	{ key = "worldMapRoute", default = true, isHidden = Hidden },
 	{ key = "routeEnemies", default = true, isHidden = Hidden },
+	{ key = "worldMapSpots", default = false, isHidden = Hidden },
 	{ key = "routeSpots", default = false, isHidden = Hidden },
 	{
 		key = "matchEllesmereUI",

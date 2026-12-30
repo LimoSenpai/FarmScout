@@ -2,7 +2,10 @@
 -- The Route tab and the world map both use it.
 local _, ns = ...
 
-local DASH, GAP, MAX_DASHES = 8, 6, 300
+local DASH, GAP, MAX_DASHES = 8, 6, 400
+local ARROW_ROOM = 24 -- Shorter legs have no space for an arrow between their stops
+local ARROW_GAP = 45 -- From one arrow to the next, at least
+local ARROW_EVERY = 120 -- On long legs
 local FIGHT_GROUP = 5 -- Fights within squares of 5% of the map belong together
 local MIN_FIGHTS = 2 -- One fight says nothing about an area
 
@@ -105,15 +108,16 @@ function ns.CreateRouteView(parent)
 		end)
 	end
 	local shadows, dashes = Lines(2, 4), Lines(3, 2)
-	local function Dots(layer)
+	local function Pictures(layer, file)
 		return Pool(function()
 			local dot = view:CreateTexture(nil, "OVERLAY", nil, layer)
-			dot:SetTexture(ns.MEDIA .. "switch-knob.png")
+			dot:SetTexture(ns.MEDIA .. file)
 			return dot
 		end)
 	end
-	local rims, dots = Dots(1), Dots(2)
-	local pools = { glows, shadows, dashes, rims, dots }
+	local rims, dots = Pictures(1, "switch-knob.png"), Pictures(2, "switch-knob.png")
+	local arrowRims, arrows = Pictures(3, "arrow.png"), Pictures(4, "arrow.png")
+	local pools = { glows, shadows, dashes, rims, dots, arrowRims, arrows }
 
 	local function DrawDot(x, y, size, r, g, b)
 		for i, pool in ipairs({ rims, dots }) do
@@ -127,6 +131,19 @@ function ns.CreateRouteView(parent)
 				dot:SetSize(size, size)
 				dot:SetVertexColor(r, g, b, 1)
 			end
+		end
+	end
+
+	-- alongX and alongY: the direction, with y going down
+	local function DrawArrow(x, y, alongX, alongY)
+		for i, pool in ipairs({ arrowRims, arrows }) do
+			local arrow = pool.Take()
+			arrow:ClearAllPoints()
+			arrow:SetPoint("CENTER", view, "TOPLEFT", x, -y)
+			arrow:SetSize(i == 1 and 17 or 12, i == 1 and 17 or 12)
+			arrow:SetRotation(math.atan2(-alongX, -alongY)) -- The picture points up
+			local shade = i == 1 and 0 or 1
+			arrow:SetVertexColor(shade, shade, shade, 1)
 		end
 	end
 
@@ -187,6 +204,19 @@ function ns.CreateRouteView(parent)
 					leg.x + leg.alongX * to, leg.y + leg.alongY * to, r, g, b, 1)
 				from = to + GAP * stretch
 			end
+		end
+		local sinceArrow = ARROW_GAP
+		for _, leg in ipairs(legs) do
+			sinceArrow = sinceArrow + leg.length / 2
+			if leg.length >= ARROW_ROOM and sinceArrow >= ARROW_GAP then
+				local count = math.max(1, math.floor(leg.length / ARROW_EVERY))
+				for i = 1, count do
+					local at = leg.length * (i - 0.5) / count
+					DrawArrow(leg.x + leg.alongX * at, leg.y + leg.alongY * at, leg.alongX, leg.alongY)
+				end
+				sinceArrow = 0
+			end
+			sinceArrow = sinceArrow + leg.length / 2
 		end
 		for i, stop in ipairs(stops) do
 			-- Bigger where you gathered more often
