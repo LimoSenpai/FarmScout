@@ -183,7 +183,7 @@ local function Fire(event, ...)
 		if frame.events[event] then frame.scripts.OnEvent(frame, event, ...) end
 	end
 end
-local notes -- Put in place of the release notes
+local notes = "local RELEASES = {}" -- Put in place of the release notes; false keeps the real ones
 local function Load(locale)
 	frames, named, tickers, LibStub = {}, {}, {}, nil
 	LOOT_ITEM_SELF = locale and "Ihr erhaltet Beute: %1$s." or "You receive loot: %s."
@@ -194,7 +194,7 @@ local function Load(locale)
 	for line in io.lines("FarmScout.toc") do
 		if line:match("%.lua%s*$") then 
 			local file = assert(io.open((strtrim(line):gsub("\\", "/"))))
-			local code = file:read("*a"):gsub("local RELEASES = {}", notes or "%0")
+			local code = file:read("*a"):gsub("local RELEASES = %b{}", notes or "%0")
 			file:close()
 			assert(loadstring(code, "@" .. strtrim(line)))("FarmScout", ns)
 		 end
@@ -454,6 +454,13 @@ Same(News():IsShown(), true, "news after an update"); Same(#News().rows, 2, "all
 Same(Page(), "2 2 7 2", "button for the notes")
 News():Hide(); ns.ToggleNews(); Same(News():IsShown(), true, "news from the options")
 ns.ToggleNews(); Same(News():IsShown(), false, "news closes")
+-- The notes that ship: their version is the addon's
+local testNotes = notes; notes = false
+FarmScoutDB = { seenVersion = "v0.4.0" }; ns = Load()
+Same(News():IsShown(), true, "the real notes show"); Same(#News().rows, 8, "all real notes listed")
+local toc = io.open("FarmScout.toc"):read("*a")
+News():Hide(); Same(FarmScoutDB.seenVersion, "v" .. toc:match("## Version: ([%d%.]+)"), "real notes seen, same version as the .toc")
+notes = testNotes
 
 -- EllesmereUI hands its look over before or after the window is made
 local calls = 0
