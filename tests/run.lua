@@ -353,8 +353,9 @@ tab.mapPane.GetWidth = function() return 474 end; tab.mapPane.GetHeight = functi
 local width = tab.width; tab.plus.scripts.OnClick(); Same(tab.width, width * 1.5, "zoomed in")
 tab.minus.scripts.OnClick(); tab.minus.scripts.OnClick(); Same(tab.width, width, "not smaller than the pane")
 UIParent.GetWidth, UIParent.GetHeight = function() return 1920 end, function() return 1080 end
-tab.large.scripts.OnClick(); Same(tab.large.text, "Shrink", "enlarged"); Same(math.floor(select(2, tab:GetWindowSize())), 972, "window size")
-Same(tab.width > width * 2, true, "larger map"); ns.Open("spots"); ns.Open("route")
+window.SetPoint = function(self, point) self.place = point end; FarmScoutDB.left, FarmScoutDB.top = 5, 6
+tab.large.scripts.OnClick(); Same(window.place, "CENTER", "enlarged in the middle"); Same(tab.large.text, "Shrink", "enlarged"); Same(math.floor(select(2, tab:GetWindowSize())), 972, "window size")
+Same(tab.width > width * 2, true, "larger map"); ns.Open("spots"); Same(window.place, "TOPLEFT", "back in its place"); ns.Open("route")
 tab.large.scripts.OnClick(); Same(tab.width, width, "shrunk")
 for i, stop in ipairs(route.stops) do local after = route.stops[i % 4 + 1]; if stop.y < 0.5 and after.y < 0.5 then Same(after.x > stop.x, true, "clockwise") end end
 ns.tabs.route.back.scripts.OnClick(); Same(Shown(lines), 0, "no route, no lines")

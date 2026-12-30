@@ -570,9 +570,12 @@ local function BuildPanel()
 	return panel
 end
 
+local isEnlarged = false
+
+-- Enlarged, it is in the middle of the screen. After that, it goes back to its place.
 local function PlaceWindow()
 	window:ClearAllPoints()
-	if ns.db.left and ns.db.top then
+	if not isEnlarged and ns.db.left and ns.db.top then
 		window:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", ns.db.left, ns.db.top)
 	else
 		window:SetPoint("CENTER")
@@ -600,7 +603,7 @@ local function Build()
 	PlaceWindow()
 	window:SetScript("OnDragStop", function(self)
 		self:StopMovingOrSizing()
-		if self:GetLeft() then
+		if self:GetLeft() and not isEnlarged then
 			ns.db.left, ns.db.top = self:GetLeft(), self:GetTop()
 			PlaceWindow()
 		end
@@ -711,10 +714,14 @@ function ns.Refresh()
 		tab.pane:SetShown(key == currentTab)
 	end
 	local tab, panel = tabs[currentTab], window.panel
+	local width, height = WIDTH, HEIGHT
 	if tab.GetWindowSize then
-		window:SetSize(tab:GetWindowSize())
-	else
-		window:SetSize(WIDTH, HEIGHT)
+		width, height = tab:GetWindowSize()
+	end
+	window:SetSize(width, height)
+	if (width > WIDTH) ~= isEnlarged then
+		isEnlarged = width > WIDTH
+		PlaceWindow()
 	end
 	if tab.Paint then
 		panel:Hide()
