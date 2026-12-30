@@ -1,5 +1,6 @@
 -- The route between the places where you gathered: which ones, in what order,
--- and where its dashes are on a map that is centered on the player.
+-- and where its dashes are on a map that is centered on the player. The same for
+-- the trail behind the player.
 local _, ns = ...
 
 local MAX_STOPS = 60 -- The most visited places of a map
@@ -121,16 +122,39 @@ local function Clip(x1, y1, x2, y2, half)
 	end
 end
 
+-- Turns places in yards into pixels from the center, where the player is.
+local function Projector(x, y, facing, pixelsPerYard)
+	local cos, sin = math.cos(facing), math.sin(facing)
+	return function(place)
+		local east, north = (place.x - x) * pixelsPerYard, (y - place.y) * pixelsPerYard
+		return east * cos + north * sin, north * cos - east * sin
+	end
+end
+
+-- Calls draw(x1, y1, x2, y2, index) for every step of the trail in view, where the step
+-- goes from point index to the next. Takes the same as ns.EachDash. A point with isStart
+-- isn't connected to the one before it.
+function ns.EachStep(trail, x, y, facing, pixelsPerYard, half, draw)
+	local Project = Projector(x, y, facing, pixelsPerYard)
+	local x1, y1
+	for index, point in ipairs(trail) do
+		local x2, y2 = Project(point)
+		if x1 and not point.isStart then
+			local from, to = Clip(x1, y1, x2, y2, half)
+			if from then
+				draw(x1 + (x2 - x1) * from, y1 + (y2 - y1) * from,
+					x1 + (x2 - x1) * to, y1 + (y2 - y1) * to, index - 1)
+			end
+		end
+		x1, y1 = x2, y2
+	end
+end
+
 -- Calls draw(x1, y1, x2, y2) for every dash in view, in pixels from the center,
 -- with y going up. x and y are the player's place in yards. facing is 0 for north
 -- and grows counterclockwise, as the game counts it; it is 0 on a map that doesn't turn.
 function ns.EachDash(route, x, y, facing, pixelsPerYard, half, draw)
-	local cos, sin = math.cos(facing), math.sin(facing)
-	local function Project(stop)
-		local east, north = (stop.x - x) * pixelsPerYard, (y - stop.y) * pixelsPerYard
-		return east * cos + north * sin, north * cos - east * sin
-	end
-
+	local Project = Projector(x, y, facing, pixelsPerYard)
 	local dashes = 0
 	for index, stop in ipairs(route) do
 		local x1, y1 = Project(stop)

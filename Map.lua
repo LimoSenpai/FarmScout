@@ -14,9 +14,9 @@ parking:Hide()
 local before -- How the minimap was. Nil while it isn't borrowed
 local parked = {} -- By frame: how it was
 local hiddenRegions = {}
-local home, mapSize, mapAlpha, isRotating
+local home, mapSize, mapAlpha, isRotating, iconSize
 local isPlacing, isPlacementDue = false, false
-local lastMask
+local lastMask, lastIconScale
 
 local function ReadPoints(region)
 	local points = {}
@@ -99,6 +99,24 @@ local function SetRotation(value)
 	end
 end
 
+-- The size of the herbs, the ore and the arrow, as the player has it on the normal
+-- minimap. It can't be read from the map itself.
+local function NormalIconScale()
+	if lastIconScale then
+		return lastIconScale
+	end
+	local setting = Enum.EditModeMinimapSetting and Enum.EditModeMinimapSetting.IconScale
+	local percent = setting and MinimapCluster and MinimapCluster.GetSettingValue
+		and MinimapCluster:GetSettingValue(setting)
+	return percent and percent > 0 and percent / 100 or 1
+end
+
+local function SetIconScale(scale)
+	if Minimap.SetIconScale then
+		Minimap:SetIconScale(scale)
+	end
+end
+
 local function Place()
 	isPlacing = true
 	local scale = home:GetEffectiveScale()
@@ -116,6 +134,7 @@ local function Place()
 	Minimap:SetMaskTexture(SQUARE_MASK)
 	Minimap:SetZoom(0) -- The widest view
 	Minimap:SetAlpha(mapAlpha) -- Fades the ground. The herbs and ore stay bright
+	SetIconScale(NormalIconScale() * iconSize)
 	Minimap:EnableMouse(false)
 	Minimap:EnableMouseWheel(false)
 	Minimap:Show()
@@ -138,8 +157,25 @@ local function OnTouched()
 	end)
 end
 
-for _, method in ipairs({ "SetPoint", "SetParent", "SetSize", "SetScale", "SetAlpha", "SetZoom", "Hide" }) do
+for _, method in ipairs({ "SetPoint", "SetParent", "SetSize", "SetScale", "SetZoom", "Hide" }) do
 	hooksecurefunc(Minimap, method, OnTouched)
+end
+-- EllesmereUI sets the opacity again at every turn, such as the start of a fight. A frame
+-- later is a flash, and in a fight the map would stay like that. Fading is always allowed.
+hooksecurefunc(Minimap, "SetAlpha", function()
+	if before and not isPlacing then
+		isPlacing = true
+		Minimap:SetAlpha(mapAlpha)
+		isPlacing = false
+	end
+end)
+if Minimap.SetIconScale then
+	hooksecurefunc(Minimap, "SetIconScale", function(_, scale)
+		if not isPlacing then
+			lastIconScale = scale
+			OnTouched()
+		end
+	end)
 end
 -- The game doesn't tell which mask the minimap has.
 hooksecurefunc(Minimap, "SetMaskTexture", function(_, mask)
@@ -153,12 +189,13 @@ function ns.IsMapBorrowed()
 	return before ~= nil
 end
 
--- frame is where the map goes: its center, layer and scale.
-function ns.BorrowMap(frame, size, alpha, rotates)
+-- frame is where the map goes: its center, layer and scale. icons is the size of the
+-- herbs and ore, where 1 is their normal size.
+function ns.BorrowMap(frame, size, alpha, rotates, icons)
 	if before then
 		return
 	end
-	home, mapSize, mapAlpha, isRotating = frame, size, alpha, rotates
+	home, mapSize, mapAlpha, isRotating, iconSize = frame, size, alpha, rotates, icons
 	before = {
 		parent = Minimap:GetParent(),
 		points = ReadPoints(Minimap),
@@ -191,8 +228,8 @@ function ns.BorrowMap(frame, size, alpha, rotates)
 	Place()
 end
 
-function ns.ChangeMap(size, alpha, rotates)
-	mapSize, mapAlpha, isRotating = size, alpha, rotates
+function ns.ChangeMap(size, alpha, rotates, icons)
+	mapSize, mapAlpha, isRotating, iconSize = size, alpha, rotates, icons
 	ns.RefreshMap()
 end
 
@@ -230,6 +267,7 @@ function ns.ReturnMap()
 		or ROUND_MASK)
 	Minimap:SetZoom(was.zoom)
 	Minimap:SetAlpha(was.alpha)
+	SetIconScale(NormalIconScale())
 	Minimap:EnableMouse(was.mouse)
 	Minimap:EnableMouseWheel(was.wheel)
 	Minimap:SetShown(was.isShown)

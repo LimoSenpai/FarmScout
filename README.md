@@ -22,6 +22,8 @@ The map HUD is the game's own minimap, moved around your character while the HUD
 
 Close it with the X on the strip with the numbers. Click that strip to open the window, or drag it somewhere else.
 
+The white line is your trail while the HUD is open. The thin rings are at 50, 100 and 200 yards. The colored ring is about where herbs and ore show up; that distance differs per zone, so you can change it in the options, together with the size of the icons and how clearly the terrain shows.
+
 The dashed route goes round the places where you gathered with FarmScout, once there are three on a map. The HUD doesn't open in instances, and it closes when you enter one. It can't be open together with FarmHud.
 
 ## Tests

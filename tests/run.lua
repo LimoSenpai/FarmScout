@@ -131,6 +131,11 @@ local cvars, instance, fighting = { rotateMinimap = "0" }, false, false
 C_CVar = { GetCVar = function(name) return cvars[name] end, SetCVar = function(name, value) cvars[name] = value end }
 IsInInstance, InCombatLockdown = function() return instance end, function() return fighting end
 C_Map.GetMapWorldSize = function() return 1000, 800 end
+CreateVector2D = function(x, y) return { x = x, y = y } end
+-- The world counts north and west, in yards
+C_Map.GetWorldPosFromMapPos = function(_, at)
+	return 1, { GetXY = function() return 5000 - at.y * 800, 3000 - at.x * 1000 end }
+end
 C_Minimap = { GetViewRadius = function() return 233 end }
 GetPlayerFacing = function() return 0 end
 strjoin = function(separator, ...) return table.concat({ ... }, separator) end
@@ -293,7 +298,7 @@ button.scripts.OnClick(button, "LeftButton"); Same(window:IsShown(), true, "butt
 button.scripts.OnEnter(button)
 button.scripts.OnClick(button, "RightButton"); Same(named.FarmScoutOptions:IsShown(), true, "options")
 ns.SetSetting("minimapButton", false); Same(button:IsShown(), false, "button turned off")
-Same(#LimoUIPages.FarmScout.groups[1].options, 6, "options in LimoUI")
+Same(#LimoUIPages.FarmScout.groups[1].options, 10, "options in LimoUI")
 local points = button.points
 button:SetParent(UIParent); ns.SetSetting("minimapButton", true)
 Same(button.points, points, "left alone while the HUD has the minimap")
@@ -347,10 +352,18 @@ ns.EachDash({ { x = 0, y = 400 }, { x = 1000, y = 400 }, { x = 500, y = 5000 } }
 	for _, value in ipairs({ x1, y1, x2, y2 }) do assert(math.abs(value) <= 150.001, "dash outside the map") end
 end)
 
+-- The trail: 10 yards north then 10 east, with a break before the last point
+local walked = {}
+ns.EachStep({ { x = 0, y = 0, isStart = true }, { x = 0, y = -10 }, { x = 10, y = -10 }, { x = 90, y = 0, isStart = true } },
+	10, -10, 0, 2, 150, function(...) walked[#walked + 1] = { ... } end)
+Same(#walked, 2, "steps"); Same(walked[1][2], -20, "starts south"); Same(walked[2][1], -20, "from the west")
+Same(walked[2][3], 0, "ends at the player"); Same(walked[2][5], 2, "step number")
+
 -- The HUD borrows the minimap and gives everything back
 local cluster = New(); Minimap.parent = cluster
 Minimap:ClearAllPoints(); Minimap:SetPoint("TOPRIGHT", cluster, "TOPRIGHT", -3, -4); Minimap:SetZoom(2)
-ns = Load(); Minimap:SetMaskTexture(77); button = named.FarmScoutMinimapButton
+function Minimap:SetIconScale(scale) self.iconScale = scale end
+ns = Load(); Minimap:SetMaskTexture(77); Minimap:SetIconScale(1.2); button = named.FarmScoutMinimapButton
 local late = CreateFrame("Frame", nil, Minimap); late:SetFrameStrata("HIGH"); late:SetPoint("CENTER", Minimap, "CENTER", 1, 2)
 local function Borrowed()
 	return Minimap.anchors[#Minimap.anchors][2] == named.FarmScoutHud and Minimap:GetParent() == named.FarmScoutHud
@@ -361,6 +374,7 @@ local function CheckReturned(what)
 	Same(Minimap:GetZoom(), 2, what .. ": zoom"); Same(Minimap.mask, 77, what .. ": mask"); Same(Minimap:GetAlpha(), 1, what .. ": alpha")
 	Same(Minimap:IsMouseEnabled(), true, what .. ": mouse"); Same(cvars.rotateMinimap, "0", what .. ": rotation")
 	Same(button:GetParent(), Minimap, what .. ": button"); Same(late:GetParent(), Minimap, what .. ": late frame")
+	Same(Minimap.iconScale, 1.2, what .. ": icons")
 	Same(late:GetFrameStrata(), "HIGH", what .. ": layer"); Same(late.anchors[1][5], 2, what .. ": anchor")
 end
 slash("hud"); local hud = named.FarmScoutHud
@@ -378,6 +392,14 @@ hud.scripts.OnUpdate(hud, 0.1); Same(lines > 5, true, "route drawn")
 Minimap:SetPoint("TOPLEFT", cluster, "TOPLEFT", 0, 0); Same(Borrowed(), true, "comes back when moved")
 late:SetParent(Minimap); Fire("PLAYER_ENTERING_WORLD"); Same(late:GetParent() ~= Minimap, true, "put away again")
 ns.SetSetting("hudRotate", false); Same(cvars.rotateMinimap, "0", "north up"); ns.SetSetting("hudRotate", true)
+ns.SetSetting("hudIconSize", 150); Same(math.floor(Minimap.iconScale * 10 + 0.5), 18, "bigger icons")
+ns.SetSetting("hudMapOpacity", 0); Same(Minimap:GetAlpha(), 0, "no terrain")
+Minimap:SetAlpha(1); Same(Minimap:GetAlpha(), 0, "no flash")
+fighting = true; Minimap:SetAlpha(1); Same(Minimap:GetAlpha(), 0, "no terrain in a fight"); fighting = false
+ns.SetSetting("hudRings", false); ns.SetSetting("hudNodeRange", 0); hud.scripts.OnUpdate(hud, 0.1)
+local drawn = lines
+ns.SetSetting("hudNodeRange", 90); hud.scripts.OnUpdate(hud, 0.1); Same(lines, drawn, "lines are used again")
+position = { 0.32, 0.3 }; hud.scripts.OnUpdate(hud, 0.1)
 fighting = true; slash("hud"); Same(ns.IsHudShown(), true, "waits in a fight")
 fighting = false; Fire("PLAYER_REGEN_ENABLED"); CheckReturned("closed after the fight")
 slash("hud"); instance = true; Fire("PLAYER_ENTERING_WORLD"); CheckReturned("closed in an instance")
