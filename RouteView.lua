@@ -8,6 +8,9 @@ local ARROW_GAP = 45 -- From one arrow to the next, at least
 local ARROW_EVERY = 120 -- On long legs
 local FIGHT_GROUP = 5 -- Fights within squares of 5% of the map belong together
 local MIN_FIGHTS = 2 -- One fight says nothing about an area
+local SECONDS_PER_FIGHT = 20 -- So long in combat weighs as much as one more fight
+local FULL_HEAT = 10 -- The least it takes for the last color
+local HEAT = { { 1, 0.85, 0.1 }, { 1, 0.45, 0.05 }, { 1, 0.08, 0.08 } } -- Yellow, orange, red
 
 local routes = {} -- By map, until something changes
 
@@ -45,31 +48,41 @@ function ns.GetRoute(mapID)
 	return route
 end
 
--- Where fights often start: x and y from 0 to 1, and strength up to 1.
+-- Where the player often fights: x and y from 0 to 1, and strength up to 1, which grows
+-- with the number of fights and the time in combat.
 function ns.GetEnemyAreas(mapID)
-	local groups, areas, most = {}, {}, 5
+	local groups, areas, most = {}, {}, FULL_HEAT
 	for _, fight in pairs(ns.GetFights(mapID)) do
 		local key = math.floor(fight.x / FIGHT_GROUP) .. ":" .. math.floor(fight.y / FIGHT_GROUP)
 		local group = groups[key]
 		if not group then
-			group = { x = 0, y = 0, count = 0 }
+			group = { x = 0, y = 0, count = 0, heat = 0 }
 			groups[key] = group
 		end
 		group.x = group.x + (fight.x + 0.5) * fight.count
 		group.y = group.y + (fight.y + 0.5) * fight.count
 		group.count = group.count + fight.count
-		most = math.max(most, group.count)
+		group.heat = group.heat + fight.count + fight.seconds / SECONDS_PER_FIGHT
+		most = math.max(most, group.heat)
 	end
 	for _, group in pairs(groups) do
 		if group.count >= MIN_FIGHTS then
 			table.insert(areas, {
 				x = group.x / group.count / 100,
 				y = group.y / group.count / 100,
-				strength = group.count / most,
+				strength = group.heat / most,
 			})
 		end
 	end
 	return areas
+end
+
+-- The color for a strength from 0 to 1: yellow, over orange, to red.
+function ns.HeatColor(strength)
+	local place = math.min(math.max(strength, 0), 1) * (#HEAT - 1)
+	local index = math.min(math.floor(place) + 1, #HEAT - 1)
+	local from, to, part = HEAT[index], HEAT[index + 1], place - (index - 1)
+	return from[1] + (to[1] - from[1]) * part, from[2] + (to[2] - from[2]) * part, from[3] + (to[3] - from[3]) * part
 end
 
 -- Things to draw with. They are used again, as the game can't delete them.
@@ -170,7 +183,8 @@ function ns.CreateRouteView(parent)
 				glow:ClearAllPoints()
 				glow:SetPoint("CENTER", self, "TOPLEFT", area.x * width, -area.y * height)
 				glow:SetSize(size, size)
-				glow:SetVertexColor(1, 0.12, 0.08, 0.5 + 0.45 * area.strength)
+				local red, green, blue = ns.HeatColor(area.strength)
+				glow:SetVertexColor(red, green, blue, 0.6 + 0.35 * area.strength)
 			end
 		end
 		if show.spots then

@@ -183,7 +183,7 @@ local function Fire(event, ...)
 		if frame.events[event] then frame.scripts.OnEvent(frame, event, ...) end
 	end
 end
-local notes -- Put in place of the release notes
+local notes = "local RELEASES = {}" -- Put in place of the release notes; false keeps the real ones
 local function Load(locale)
 	frames, named, tickers, LibStub = {}, {}, {}, nil
 	LOOT_ITEM_SELF = locale and "Ihr erhaltet Beute: %1$s." or "You receive loot: %s."
@@ -194,7 +194,7 @@ local function Load(locale)
 	for line in io.lines("FarmScout.toc") do
 		if line:match("%.lua%s*$") then 
 			local file = assert(io.open((strtrim(line):gsub("\\", "/"))))
-			local code = file:read("*a"):gsub("local RELEASES = {}", notes or "%0")
+			local code = file:read("*a"):gsub("local RELEASES = %b{}", notes or "%0")
 			file:close()
 			assert(loadstring(code, "@" .. strtrim(line)))("FarmScout", ns)
 		 end
@@ -309,9 +309,23 @@ Same(ns.GetSession().mapID, 7, "zone")
 position = nil
 for _, id in ipairs({ 30, 237506, 237506 }) do Fire("CHAT_MSG_LOOT", "Ihr erhaltet Beute: " .. Link(id) .. ".") end
 Same(ns.GetSession().knowledge, 3, "knowledge items")
-position = { 0.6, 0.7 }; Fire("PLAYER_REGEN_DISABLED"); Fire("PLAYER_REGEN_DISABLED")
+local function Fight(seconds) Fire("PLAYER_REGEN_DISABLED"); now = now + seconds; Fire("PLAYER_REGEN_ENABLED") end
+now = now + 60; position = { 0.6, 0.7 }; Fight(10); Fight(5)
 Same(ns.GetFights(7)["60:70"].count, 2, "fights")
-slash("pause"); Fire("PLAYER_REGEN_DISABLED"); slash("pause"); Same(ns.GetFights(7)["60:70"].count, 2, "no fights while paused")
+Same(ns.GetFights(7)["60:70"].seconds, 15, "time in combat")
+slash("pause"); Fight(5); slash("pause"); Same(ns.GetFights(7)["60:70"].count, 2, "no fights while paused")
+Fire("PLAYER_REGEN_ENABLED"); Same(ns.GetFights(7)["60:70"].count, 2, "the end of a fight from before a reload")
+Fire("PLAYER_REGEN_DISABLED"); slash("pause"); Fire("PLAYER_REGEN_ENABLED"); slash("pause"); Same(ns.GetFights(7)["60:70"].count, 2, "paused during a fight")
+-- Enemies that spawn from a node don't count, others do
+local function Gather(guid) lootGUID = guid; Fire("LOOT_READY"); Fire("LOOT_CLOSED") end
+Gather("GameObject-0-1"); now = now + 1; Fight(20); Same(ns.GetFights(7)["60:70"].count, 2, "spawned from a node")
+now = now + 60; Fire("PLAYER_REGEN_DISABLED"); now = now + 0.5; Gather("GameObject-0-1"); Fire("PLAYER_REGEN_ENABLED")
+Same(ns.GetFights(7)["60:70"].count, 2, "spawned before the loot came")
+Gather("GameObject-0-1"); now = now + 3; Fight(5); Same(ns.GetFights(7)["60:70"].count, 3, "a little after gathering")
+position = { 0.7, 0.7 }; now = now + 60; Fire("PLAYER_REGEN_DISABLED"); now = now + 5; Gather("GameObject-0-1"); Fire("PLAYER_REGEN_ENABLED")
+Same(ns.GetFights(7)["70:70"].count, 1, "gathered during a fight")
+now = now + 60; Gather("Creature-0-1"); Fight(5); Same(ns.GetFights(7)["70:70"].count, 2, "after looting an enemy")
+position = { 0.6, 0.7 }; FarmScoutDB.combat[7]["70:70"] = nil
 position = { 0.52, 0.38 }
 
 -- The window: every tab and side panel, with loot, without, and after a click
@@ -353,11 +367,13 @@ FarmScoutDB.spots[8] = {}
 for i, place in ipairs({ { 20, 20 }, { 60, 20 }, { 60, 80 }, { 20, 80 } }) do
 	FarmScoutDB.spots[8][place[1] .. ":" .. place[2]] = { x = place[1], y = place[2], visits = i, kinds = { node = i }, items = {}, last = 1 }
 end
-FarmScoutDB.fights[8] = { ["40:50"] = { x = 40, y = 50, count = 2 }, ["41:51"] = { x = 41, y = 51, count = 2 }, ["80:80"] = { x = 80, y = 80, count = 1 } }
+FarmScoutDB.combat[8] = { ["40:50"] = { x = 40, y = 50, count = 2, seconds = 20 }, ["41:51"] = { x = 41, y = 51, count = 2, seconds = 0 }, ["80:80"] = { x = 80, y = 80, count = 1, seconds = 5 } }
 ns.Changed()
 local route = ns.GetRoute(8)
 Same(#route.stops, 4, "stops"); Same(math.floor(route.length + 0.5), 4800, "length"); Same(route.visits, 10, "visits at the stops")
-Same(#ns.GetEnemyAreas(8), 1, "enemy areas"); Same(math.floor(ns.GetEnemyAreas(8)[1].x * 100), 41, "middle of an area")
+Same(#ns.GetEnemyAreas(8), 1, "enemy areas"); Same(ns.GetEnemyAreas(8)[1].strength, 0.5, "fights and time")
+Same(table.concat({ ns.HeatColor(0) }, " "), "1 0.85 0.1", "yellow"); Same(table.concat({ ns.HeatColor(0.5) }, " "), "1 0.45 0.05", "orange"); Same(table.concat({ ns.HeatColor(1) }, " "), "1 0.08 0.08", "red")
+ Same(math.floor(ns.GetEnemyAreas(8)[1].x * 100), 41, "middle of an area")
 slash("route"); local tab = ns.tabs.route
 Same(window.panel:IsShown(), false, "no side panel"); Same(tab.title.text, "Map 7", "starts where you are")
 tab.next.scripts.OnClick(); Same(tab.title.text, "Map 8", "next zone")
@@ -454,6 +470,13 @@ Same(News():IsShown(), true, "news after an update"); Same(#News().rows, 2, "all
 Same(Page(), "2 2 7 2", "button for the notes")
 News():Hide(); ns.ToggleNews(); Same(News():IsShown(), true, "news from the options")
 ns.ToggleNews(); Same(News():IsShown(), false, "news closes")
+-- The notes that ship: their version is the addon's
+local testNotes = notes; notes = false
+FarmScoutDB = { seenVersion = "v0.4.0" }; ns = Load()
+Same(News():IsShown(), true, "the real notes show"); Same(#News().rows, 8, "all real notes listed")
+local toc = io.open("FarmScout.toc"):read("*a")
+News():Hide(); Same(FarmScoutDB.seenVersion, "v" .. toc:match("## Version: ([%d%.]+)"), "real notes seen, same version as the .toc")
+notes = testNotes
 
 -- EllesmereUI hands its look over before or after the window is made
 local calls = 0

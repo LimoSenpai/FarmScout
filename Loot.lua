@@ -124,6 +124,9 @@ eventFrame:SetScript("OnEvent", function(_, event, text)
 			windowOpen = true
 			isNewVisit = true
 			kind = ReadSource()
+			if kind == "node" then
+				ns.OnGather()
+			end
 		end
 	elseif event == "LOOT_CLOSED" then
 		windowOpen = false

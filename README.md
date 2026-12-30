@@ -13,9 +13,11 @@ Open the window with the minimap button or `/farmscout`. It has four tabs: this 
 
 A session goes on after a relog or `/reload`. Only time in the game counts.
 
-Items count at their vendor price. If MarketKeeper is installed and offers `MarketKeeper.GetPrice(itemID)`, returning copper for one item or nil, FarmScout uses that price instead. MarketKeeper 1.0.0 doesn't offer it yet.
+Items count at their vendor price. If MarketKeeper is installed and offers `MarketKeeper.GetPrice(itemID)`, returning copper for one item or nil, FarmScout uses that price instead. This needs a MarketKeeper version newer than 1.0.0.
 
 For the best spots, each map is divided into areas of 20% of its width and height. FarmScout saves what you loot in an area and how long you are there. Gold per hour shows after 3 minutes in an area.
+
+The Route tab and the world map color the areas where you fight during a session. They go from yellow over orange to red, the more fights you have there and the longer you are in combat. A fight that starts at the moment you gather doesn't count, as herbs and ore can spawn enemies.
 
 ## Map HUD
 
