@@ -6,6 +6,7 @@ local _, ns = ...
 local MAX_STOPS = 60 -- The most visited places of a map
 local MIN_STOPS = 3 -- Fewer don't make a round
 local SAME_PLACE = 1.5 -- In percent of the map. You rarely stand on the same spot twice
+local BEGINNINGS = 3 -- More of them find a slightly shorter round, but take longer
 local DASH, GAP = 8, 7
 local MAX_DASHES = 250
 
@@ -54,46 +55,117 @@ local function Distance(a, b)
 	return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
 end
 
--- Always on to the nearest stop, then untangled: where two legs cross, turning
--- around the part between them makes the round shorter.
-local function Order(stops)
-	local route = { table.remove(stops, 1) }
-	while #stops > 0 do
-		local nearest, nearestDistance
-		for index, stop in ipairs(stops) do
-			local distance = Distance(route[#route], stop)
-			if not nearest or distance < nearestDistance then
-				nearest, nearestDistance = index, distance
+-- Always on to the nearest stop, beginning with the given one.
+local function NearestFirst(distances, count, start)
+	local route, isUsed = { start }, { [start] = true }
+	for place = 2, count do
+		local from, nearest = distances[route[place - 1]], nil
+		for stop = 1, count do
+			if not isUsed[stop] and (not nearest or from[stop] < from[nearest]) then
+				nearest = stop
 			end
 		end
-		table.insert(route, table.remove(stops, nearest))
-	end
-
-	local count = #route
-	local isBetter = true
-	local rounds = 0
-	while isBetter and rounds < 20 do
-		isBetter = false
-		rounds = rounds + 1
-		for i = 1, count - 2 do
-			-- The leg after the last stop leads back to the first.
-			for j = i + 2, i == 1 and count - 1 or count do
-				local a, b, c, d = route[i], route[i + 1], route[j], route[j % count + 1]
-				if Distance(a, c) + Distance(b, d) < Distance(a, b) + Distance(c, d) - 0.01 then
-					local low, high = i + 1, j
-					while low < high do
-						route[low], route[high] = route[high], route[low]
-						low, high = low + 1, high - 1
-					end
-					isBetter = true
-				end
-			end
-		end
+		route[place] = nearest
+		isUsed[nearest] = true
 	end
 	return route
 end
 
--- Returns the stops of the round in order, in yards from the map's top left
+-- Where two legs cross, turning around the part between them makes the round shorter.
+local function Untangle(route, distances, count)
+	local isBetter = false
+	for i = 1, count - 2 do
+		-- The leg after the last stop leads back to the first.
+		for j = i + 2, i == 1 and count - 1 or count do
+			local a, b, c, d = route[i], route[i + 1], route[j], route[j % count + 1]
+			if distances[a][c] + distances[b][d] < distances[a][b] + distances[c][d] - 0.01 then
+				local low, high = i + 1, j
+				while low < high do
+					route[low], route[high] = route[high], route[low]
+					low, high = low + 1, high - 1
+				end
+				isBetter = true
+			end
+		end
+	end
+	return isBetter
+end
+
+-- Moves one to three stops in a row to another leg, where they are less of a detour.
+local function MoveStops(route, distances, count)
+	local isBetter = false
+	for size = 1, math.min(3, count - 3) do
+		for i = 1, count do
+			local first, last = route[i], route[(i + size - 2) % count + 1]
+			local before, after = route[(i - 2) % count + 1], route[(i + size - 1) % count + 1]
+			local saved = distances[before][first] + distances[last][after] - distances[before][after]
+			for step = size, count - 2 do
+				local a, b = route[(i + step - 1) % count + 1], route[(i + step) % count + 1]
+				local straight = distances[a][first] + distances[last][b]
+				local turned = distances[a][last] + distances[first][b]
+				if math.min(straight, turned) - distances[a][b] < saved - 0.01 then
+					local new = {}
+					for k = size, step do
+						table.insert(new, route[(i + k - 1) % count + 1])
+					end
+					for k = 0, size - 1 do
+						local from = turned < straight and size - 1 - k or k
+						table.insert(new, route[(i + from - 1) % count + 1])
+					end
+					for k = step + 1, count - 1 do
+						table.insert(new, route[(i + k - 1) % count + 1])
+					end
+					for k = 1, count do
+						route[k] = new[k]
+					end
+					isBetter = true
+					break
+				end
+			end
+		end
+	end
+	return isBetter
+end
+
+-- A short round through all stops. Tries a few beginnings, as each ends up different.
+local function Order(stops)
+	local count, distances = #stops, {}
+	for i, stop in ipairs(stops) do
+		distances[i] = {}
+		for j, other in ipairs(stops) do
+			distances[i][j] = Distance(stop, other)
+		end
+	end
+
+	local best, bestLength
+	for try = 1, math.min(BEGINNINGS, count) do
+		local route = NearestFirst(distances, count, math.floor((try - 1) * count / BEGINNINGS) + 1)
+		local rounds = 0
+		while rounds < 100 and (Untangle(route, distances, count) or MoveStops(route, distances, count)) do
+			rounds = rounds + 1
+		end
+		local length = 0
+		for i = 1, count do
+			length = length + distances[route[i]][route[i % count + 1]]
+		end
+		if not best or length < bestLength - 0.01 then
+			best, bestLength = route, length
+		end
+	end
+
+	-- Always clockwise, so that the direction doesn't change with every new place
+	local turn, ordered = 0, {}
+	for i = 1, count do
+		local a, b = stops[best[i]], stops[best[i % count + 1]]
+		turn = turn + a.x * b.y - b.x * a.y
+	end
+	for i, stop in ipairs(best) do
+		ordered[turn < 0 and count + 1 - i or i] = stops[stop]
+	end
+	return ordered
+end
+
+-- Returns the stops of the round in order, clockwise, in yards from the map's top left
 -- corner, or nil while there are too few.
 function ns.BuildRoute(spots, width, height)
 	local stops = PickStops(spots, width, height)

@@ -1,58 +1,120 @@
--- The route on the game's own map, with a small box to choose what to see. It only adds
--- frames of its own and looks at the map while it is open, without changing anything
--- there, so that it stays out of the way of the game and of other addons.
+-- The route on the game's own map, with a button below the game's tabs beside the map that
+-- opens a menu to choose what to see. It only adds frames of its own and looks at the map
+-- while it is open, without changing anything there, so that it stays out of the way of the
+-- game and of other addons.
 local _, ns = ...
 
-local UI = ns.UI
-local BOX_WIDTH, ROW_HEIGHT = 190, 26
+local TAB_ART = "questlog-tab-side" -- The game's picture for these tabs
 
-local view, box
+local view, button
 local isOld = true -- Something changed since the last drawing
 local drawnMap, drawnScale, drawnWidth
+local tabBeside -- The game's lowest tab while the button is below it
 
 ns.OnChange(function()
 	isOld = true
 end)
 
-local function BuildBox(container)
-	box = UI.Pane(container)
-	box:SetFrameLevel(9000) -- Above the icons on the map
-	box:EnableMouse(true)
-	box:SetSize(BOX_WIDTH, 34 + 3 * ROW_HEIGHT)
-	-- Left of the game's own buttons
-	box:SetPoint("TOPRIGHT", -50, -8)
-	local fill = box:CreateTexture(nil, "BACKGROUND", nil, 3)
-	fill:SetColorTexture(0.05, 0.05, 0.06, 0.75)
-	fill:SetAllPoints()
-
-	local title = UI.Text(box, "GameFontNormal")
-	title:SetPoint("LEFT", box, "TOPLEFT", 10, -16)
-	title:SetText("FarmScout route")
-	ns.WithAccent(function(r, g, b)
-		title:SetTextColor(r, g, b)
+local function OpenMenu(owner)
+	GameTooltip:Hide()
+	MenuUtil.CreateContextMenu(owner, function(_, menu)
+		menu:CreateTitle("FarmScout")
+		for _, entry in ipairs({
+			{ "Show route", "worldMapRoute" },
+			{ "Show enemy areas", "routeEnemies" },
+			{ "Show all spots", "worldMapSpots" },
+		}) do
+			menu:CreateCheckbox(entry[1], function()
+				return ns.GetSetting(entry[2])
+			end, function()
+				ns.SetSetting(entry[2], not ns.GetSetting(entry[2]))
+			end)
+		end
+		menu:CreateDivider()
+		menu:CreateButton("Open the Route tab", function()
+			ns.Open("route")
+		end)
+		menu:CreateButton("Options", ns.ToggleOptions)
 	end)
-	local close = CreateFrame("Button", nil, box, "UIPanelCloseButton")
-	close:SetSize(20, 20)
-	close:SetPoint("TOPRIGHT", -4, -5)
-	close:SetScript("OnClick", function()
-		ns.SetSetting("worldMap", false)
-		ns.Print("The route is off the world map. Turn it on again with /farmscout options.")
-	end)
-	ns.Style("closeButtons", close)
+end
 
-	local function AddRow(index, label)
-		local name = UI.Text(box, "GameFontHighlight")
-		name:SetPoint("LEFT", box, "TOPLEFT", 10, -30 - (index - 0.5) * ROW_HEIGHT)
-		name:SetText(label)
-		return -30 - (index - 0.5) * ROW_HEIGHT
+local function ShowTooltip(self)
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	GameTooltip:SetText("FarmScout", 1, 1, 1)
+	local route = drawnMap and ns.GetRoute(drawnMap)
+	if route then
+		GameTooltip:AddLine(("Your route here has %d stops."):format(#route.stops), 1, 1, 1)
+	else
+		GameTooltip:AddLine("There is no route here yet. It needs three places in a zone where you gathered.", 1, 1, 1, true)
 	end
-	box.stops = UI.Text(box, "GameFontHighlight", "RIGHT")
-	box.stops:SetPoint("RIGHT", box, "TOPRIGHT", -10, AddRow(1, "Stops"))
-	box.switches = {}
-	for i, entry in ipairs({ { "Route", "worldMapRoute" }, { "Enemy areas", "routeEnemies" } }) do
-		local switch = UI.Switch(box, { key = entry[2] })
-		switch:SetPoint("RIGHT", box, "TOPRIGHT", -10, AddRow(i + 1, entry[1]))
-		box.switches[i] = switch
+	GameTooltip:AddLine("Click: choose what the map shows")
+	GameTooltip:Show()
+end
+
+local function CreateButton()
+	button = CreateFrame("Button", nil, WorldMapFrame.ScrollContainer)
+	button.tile = button:CreateTexture(nil, "BACKGROUND")
+	button.icon = button:CreateTexture(nil, "ARTWORK")
+	button.icon:SetTexture(ns.MEDIA .. "minimap.tga")
+	button.icon:SetPoint("CENTER")
+	local hover = button:CreateTexture(nil, "HIGHLIGHT")
+	hover:SetColorTexture(1, 1, 1, 0.12)
+	hover:SetAllPoints(button.tile)
+	button:SetScript("OnClick", OpenMenu)
+	button:SetScript("OnEnter", ShowTooltip)
+	button:SetScript("OnLeave", GameTooltip_Hide)
+end
+
+-- The two lowest of the game's tabs, while they are in view
+local function LowestTabs()
+	local quests = QuestMapFrame
+	if not quests or not quests:IsVisible() then
+		return nil
+	end
+	local lowest, above
+	for _, name in ipairs({ "QuestsTab", "EventsTab", "MapLegendTab" }) do
+		local tab = quests[name]
+		if tab and tab:IsVisible() then
+			lowest, above = tab, lowest
+		end
+	end
+	return lowest, above
+end
+
+local function PlaceButton()
+	local tab, above = LowestTabs()
+	if tab == tabBeside and button.isPlaced then
+		return
+	end
+	tabBeside = tab
+	button.isPlaced = true
+	button:ClearAllPoints()
+	button.tile:ClearAllPoints()
+	local width, height = 34, 34
+	if tab then
+		width, height = tab:GetSize()
+		-- As far below as the tabs are from each other
+		local step = above and above:GetTop() and tab:GetTop() and above:GetTop() - tab:GetTop() or height + 3
+		button:SetParent(QuestMapFrame)
+		button:SetFrameLevel(tab:GetFrameLevel())
+		button:SetPoint("TOPLEFT", tab, "TOPLEFT", 0, -step)
+	else
+		-- Without the quest list there are no tabs. Then it is on the map, below the round buttons.
+		local container = WorldMapFrame.ScrollContainer
+		button:SetParent(container)
+		button:SetFrameLevel(9000) -- Above the icons on the map
+		button:SetPoint("TOPRIGHT", container, "TOPRIGHT", -4, -80)
+	end
+	button:SetSize(width, height)
+	local size = math.min(width, height)
+	button.icon:SetSize(size * 0.6, size * 0.6)
+	if tab and not ns.IsSkinned() and C_Texture.GetAtlasInfo(TAB_ART) then
+		button.tile:SetAtlas(TAB_ART)
+		button.tile:SetAllPoints()
+	else
+		button.tile:SetColorTexture(0.05, 0.05, 0.06, 0.9)
+		button.tile:SetPoint("CENTER")
+		button.tile:SetSize(size, size)
 	end
 end
 
@@ -64,22 +126,18 @@ local function ViewLevel()
 end
 
 local function Draw(mapID, canvas, scale)
-	local hasBox = ns.GetSetting("worldMap") and mapID ~= nil and next(ns.GetSpots(mapID)) ~= nil
-	box:SetShown(hasBox)
-	view:SetShown(hasBox)
-	if not hasBox then
-		return
-	end
-	-- The game zooms by scaling the map. Undone here, so that lines keep their thickness.
-	view:SetScale(1 / scale)
-	view:Draw(mapID, canvas:GetWidth() * scale, canvas:GetHeight() * scale, {
-		route = ns.GetSetting("worldMapRoute"),
-		enemies = ns.GetSetting("routeEnemies"),
-	})
-	local route = ns.GetRoute(mapID)
-	box.stops:SetText(route and #route.stops or 0)
-	for _, switch in ipairs(box.switches) do
-		switch.Paint()
+	local isOn = ns.GetSetting("worldMap")
+	button:SetShown(isOn)
+	local hasSpots = isOn and mapID ~= nil and next(ns.GetSpots(mapID)) ~= nil
+	view:SetShown(hasSpots)
+	if hasSpots then
+		-- The game zooms by scaling the map. Undone here, so that lines keep their thickness.
+		view:SetScale(1 / scale)
+		view:Draw(mapID, canvas:GetWidth() * scale, canvas:GetHeight() * scale, {
+			route = ns.GetSetting("worldMapRoute"),
+			enemies = ns.GetSetting("routeEnemies"),
+			spots = ns.GetSetting("worldMapSpots"),
+		})
 	end
 end
 
@@ -93,20 +151,20 @@ local function Start()
 	local watcher = CreateFrame("Frame", nil, container)
 	watcher:SetScript("OnUpdate", function()
 		local mapID, scale, width = WorldMapFrame:GetMapID(), canvas:GetScale(), canvas:GetWidth()
-		if not isOld and mapID == drawnMap and scale == drawnScale and width == drawnWidth then
-			return
-		end
 		if scale <= 0 or width <= 0 then
 			return -- Not laid out yet
 		end
-		isOld, drawnMap, drawnScale, drawnWidth = false, mapID, scale, width
-		if not box then
+		if not button then
 			view = ns.CreateRouteView(canvas)
 			view:SetPoint("TOPLEFT")
 			view:SetFrameLevel(ViewLevel())
-			BuildBox(container)
+			CreateButton()
 		end
-		Draw(mapID, canvas, scale)
+		PlaceButton()
+		if isOld or mapID ~= drawnMap or scale ~= drawnScale or width ~= drawnWidth then
+			isOld, drawnMap, drawnScale, drawnWidth = false, mapID, scale, width
+			Draw(mapID, canvas, scale)
+		end
 	end)
 end
 

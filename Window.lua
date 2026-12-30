@@ -387,8 +387,8 @@ local function SessionEntries(session, isShort)
 	return entries
 end
 
--- A tab has either columns for a table, or Build(pane) and Paint() for something else,
--- such as RouteTab.lua.
+-- A tab has either columns for a table, or Build(pane), Paint() and GetWindowSize() for
+-- something else, such as RouteTab.lua.
 local tabs = {}
 ns.tabs = tabs
 
@@ -676,10 +676,13 @@ local function Build()
 	window:SetScript("OnShow", ns.Refresh)
 end
 
-local function PricesText(session)
+local function PricesText(session, isRunning)
 	if session and session.hasMarketPrices then
 		return session.hasVendorPrices and "Prices from MarketKeeper, or what a vendor pays where it has none"
 			or "Prices from MarketKeeper"
+	end
+	if session and not isRunning then
+		return "This session counted its items at what a vendor pays"
 	end
 	return "Items count at what a vendor pays, as there are no Auction House prices yet"
 end
@@ -697,7 +700,7 @@ function ns.Refresh()
 	window.pause:SetText(isRunning and session.paused and "Resume" or "Pause")
 	window.stop:SetShown(isRunning)
 	window.new:SetText(isRunning and "New session" or "Start session")
-	window.prices:SetText(PricesText(session))
+	window.prices:SetText(PricesText(session, isRunning))
 	tabs.session.button:SetText((isRunning or not session) and "This session" or "Last session")
 
 	for key, tab in pairs(tabs) do
@@ -705,6 +708,11 @@ function ns.Refresh()
 		tab.pane:SetShown(key == currentTab)
 	end
 	local tab, panel = tabs[currentTab], window.panel
+	if tab.GetWindowSize then
+		window:SetSize(tab:GetWindowSize())
+	else
+		window:SetSize(WIDTH, HEIGHT)
+	end
 	if tab.Paint then
 		panel:Hide()
 		tab:Paint()

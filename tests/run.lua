@@ -292,6 +292,16 @@ Same(tab.stops.text, "4", "stops shown"); Same(tab.length.text, "4800 yards", "l
 Same(Shown(textures, "glow.png"), 1, "red area"); Same(Shown(textures, "switch-knob") >= 8, true, "dots"); Same(Shown(lines) > 20, true, "dashes")
 tab.switches[1].scripts.OnClick(tab.switches[1]); ns.Refresh(); Same(Shown(textures, "glow.png"), 0, "enemy areas off")
 ns.SetSetting("routeEnemies", true); ns.SetSetting("routeSpots", true); ns.SetSetting("routeSpots", false)
+-- Zooming keeps the place under the cursor, and the window grows and shrinks
+Same(Shown(textures, "arrow.png") > 0, true, "direction")
+tab.mapPane.GetWidth = function() return 474 end; tab.mapPane.GetHeight = function() return 316 end
+local width = tab.width; tab.plus.scripts.OnClick(); Same(tab.width, width * 1.5, "zoomed in")
+tab.minus.scripts.OnClick(); tab.minus.scripts.OnClick(); Same(tab.width, width, "not smaller than the pane")
+UIParent.GetWidth, UIParent.GetHeight = function() return 1920 end, function() return 1080 end
+tab.large.scripts.OnClick(); Same(tab.large.text, "Shrink", "enlarged"); Same(math.floor(select(2, tab:GetWindowSize())), 972, "window size")
+Same(tab.width > width * 2, true, "larger map"); ns.Open("spots"); ns.Open("route")
+tab.large.scripts.OnClick(); Same(tab.width, width, "shrunk")
+for i, stop in ipairs(route.stops) do local after = route.stops[i % 4 + 1]; if stop.y < 0.5 and after.y < 0.5 then Same(after.x > stop.x, true, "clockwise") end end
 ns.tabs.route.back.scripts.OnClick(); Same(Shown(lines), 0, "no route, no lines")
 window:Hide()
 
@@ -301,15 +311,31 @@ WorldMapFrame.GetPinFrameLevelsManager = function() end
 WorldMapFrame.ScrollContainer = New(); WorldMapFrame.ScrollContainer.Child = canvas
 Fire("PLAYER_LOGIN")
 local watcher = frames[#frames]
+C_Texture = { GetAtlasInfo = function() return {} end }
+local menu, choices = {}, {}
+function menu:CreateTitle() end
+function menu:CreateDivider() end
+function menu:CreateButton() end
+function menu:CreateCheckbox(label, isOn, toggle) choices[label] = { isOn, toggle } end
+MenuUtil = { CreateContextMenu = function(owner, build) build(owner, menu) end }
 local function Look() watcher.scripts.OnUpdate(watcher, 0.1) end
 Look(); Same(Shown(lines) > 20, true, "world map route"); Same(Shown(textures, "glow.png"), 2, "red areas of the tab and the world map")
-ns.SetSetting("worldMapRoute", false); Look(); Same(Shown(lines), 0, "world map route off")
+local pin
+for _, frame in ipairs(frames) do if frame.tile then pin = frame end end
+pin.scripts.OnEnter(pin); pin.scripts.OnClick(pin)
+Same(choices["Show route"][1](), true, "ticked"); choices["Show route"][2](); Same(ns.GetSetting("worldMapRoute"), false, "menu"); Look(); Same(Shown(lines), 0, "world map route off")
 ns.SetSetting("worldMapRoute", true); canvas.scale = 2; Look(); Same(Shown(lines) > 20, true, "zoomed in")
 local view
 for _, frame in ipairs(frames) do if frame.parent == canvas then view = frame end end
 Same(view.scale, 0.5, "zoom undone"); Same(view:IsShown(), true, "on the map")
-mapID = 99; Look(); Same(view:IsShown(), false, "nothing on other maps")
-mapID = 8; ns.SetSetting("worldMap", false); Look(); Same(view:IsShown(), false, "turned off")
+QuestMapFrame = New(); QuestMapFrame.IsVisible = Region.IsShown
+for i, name in ipairs({ "QuestsTab", "EventsTab", "MapLegendTab" }) do
+	local tab = New(QuestMapFrame); QuestMapFrame[name] = tab
+	tab.IsVisible, tab.GetSize = Region.IsShown, function() return 40, 50 end
+end
+Look(); Same(pin.parent, QuestMapFrame, "beside the tabs"); QuestMapFrame:Hide(); Look(); Same(pin.parent, WorldMapFrame.ScrollContainer, "on the map")
+mapID = 99; Look(); Same(view:IsShown(), false, "nothing on other maps"); Same(pin:IsShown(), true, "button on other maps")
+mapID = 8; ns.SetSetting("worldMap", false); Look(); Same(view:IsShown(), false, "turned off"); Same(pin:IsShown(), false, "button turned off too")
 WorldMapFrame = nil
 
 -- The minimap button and the options

@@ -7,7 +7,7 @@ Open the window with the minimap button or `/farmscout`. It has four tabs: this 
 - `/farmscout start` starts a session and opens the window.
 - `/farmscout pause` pauses it, or lets it go on. Paused, neither time nor loot counts.
 - `/farmscout stop` stops and saves it.
-- `/farmscout route` shows your route on the zone's map. It is on the world map too, which you can turn off in the options.
+- `/farmscout route` shows your route on the zone's map. It is on the world map too: the FarmScout button beside the map has a menu for what you see there.
 - `/farmscout options` opens the options.
 
 A session goes on after a relog or `/reload`. Only time in the game counts.

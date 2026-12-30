@@ -3,6 +3,8 @@ local _, ns = ...
 
 local UI = ns.UI
 local VIEW_WIDTH, VIEW_HEIGHT = 474, 316
+local WINDOW_WIDTH, WINDOW_HEIGHT = 860, 480
+local MAX_ZOOM, ZOOM_STEP = 6, 1.25
 local ROW_HEIGHT = 28
 
 local tab = { label = "Route" }
@@ -10,6 +12,8 @@ ns.tabs.route = tab
 
 local shownMap -- The map that is picked
 local paintedMap -- The map whose picture is loaded
+local isLarge = false
+local zoom, left, top = 1, 0, 0 -- The part of the map in view, from its top left corner
 
 local function MapName(mapID)
 	local info = C_Map.GetMapInfo(mapID)
@@ -51,6 +55,7 @@ local function Step(by)
 	for index, mapID in ipairs(maps) do
 		if mapID == shownMap then
 			shownMap = maps[(index - 1 + by) % #maps + 1]
+			zoom = 1
 			break
 		end
 	end
@@ -103,13 +108,11 @@ local function PaintMap(mapID)
 	local layers = C_Map.GetMapArtLayers(mapID)
 	local art = layers and layers[1]
 	if not art then
-		tab.width, tab.height = VIEW_WIDTH, VIEW_HEIGHT
+		tab.artWidth, tab.artHeight = VIEW_WIDTH, VIEW_HEIGHT
 		return
 	end
-	local scale = math.min(VIEW_WIDTH / art.layerWidth, VIEW_HEIGHT / art.layerHeight)
-	tab.width, tab.height = art.layerWidth * scale, art.layerHeight * scale
+	tab.artWidth, tab.artHeight = art.layerWidth, art.layerHeight
 	tab.canvas:SetSize(art.layerWidth, art.layerHeight)
-	tab.canvas:SetScale(scale)
 
 	local columns = math.ceil(art.layerWidth / art.tileWidth)
 	for i, file in ipairs(C_Map.GetMapArtLayerTextures(mapID, 1) or {}) do
@@ -137,6 +140,90 @@ local function PaintMap(mapID)
 			end
 		end
 	end
+end
+
+-- How much larger the window is than it normally is, while the map is enlarged
+local function ExtraSize()
+	if not isLarge then
+		return 0, 0
+	end
+	local width = UIParent:GetWidth() * 0.95 - WINDOW_WIDTH
+	local height = UIParent:GetHeight() * 0.9 - WINDOW_HEIGHT
+	-- The map keeps its shape
+	local ratio = VIEW_WIDTH / VIEW_HEIGHT
+	height = math.max(0, math.min(height, width / ratio))
+	return height * ratio, height
+end
+
+-- Puts the map where zoom, left and top say
+local function PlaceMap()
+	local extraWidth, extraHeight = ExtraSize()
+	local viewWidth, viewHeight = VIEW_WIDTH + extraWidth, VIEW_HEIGHT + extraHeight
+	local scale = math.min(viewWidth / tab.artWidth, viewHeight / tab.artHeight) * zoom
+	tab.width, tab.height = tab.artWidth * scale, tab.artHeight * scale
+	left = math.max(0, math.min(left, tab.width - viewWidth))
+	top = math.max(0, math.min(top, tab.height - viewHeight))
+	tab.mapPane:SetWidth(viewWidth)
+	tab.canvas:SetScale(scale)
+	tab.canvas:SetPoint("TOPLEFT", -left / scale, top / scale)
+	tab.view:SetPoint("TOPLEFT", -left, top)
+end
+
+local function DrawRoute()
+	tab.view:Draw(shownMap, tab.width, tab.height, {
+		route = true,
+		enemies = ns.GetSetting("routeEnemies"),
+		spots = ns.GetSetting("routeSpots"),
+	})
+	tab.plus:SetEnabled(zoom < MAX_ZOOM)
+	tab.minus:SetEnabled(zoom > 1)
+end
+
+-- The place at x and y in the view, from its top left corner, stays where it is.
+local function Zoom(factor, x, y)
+	local new = math.max(1, math.min(MAX_ZOOM, zoom * factor))
+	if new == zoom or not shownMap then
+		return
+	end
+	left = (left + x) * new / zoom - x
+	top = (top + y) * new / zoom - y
+	zoom = new
+	PlaceMap()
+	DrawRoute()
+end
+
+local function ZoomMiddle(factor)
+	Zoom(factor, tab.mapPane:GetWidth() / 2, tab.mapPane:GetHeight() / 2)
+end
+
+local function Cursor(frame)
+	local x, y = GetCursorPosition()
+	local scale = frame:GetEffectiveScale()
+	return x / scale - frame:GetLeft(), frame:GetTop() - y / scale
+end
+
+local function MakeMovable(frame)
+	frame:EnableMouse(true)
+	frame:EnableMouseWheel(true)
+	frame:SetScript("OnMouseWheel", function(self, direction)
+		Zoom(direction > 0 and ZOOM_STEP or 1 / ZOOM_STEP, Cursor(self))
+	end)
+	local function Stop(self)
+		self:SetScript("OnUpdate", nil)
+	end
+	frame:SetScript("OnMouseDown", function(self)
+		local lastX, lastY = Cursor(self)
+		self:SetScript("OnUpdate", function()
+			local x, y = Cursor(self)
+			if shownMap and (x ~= lastX or y ~= lastY) then
+				left, top = left + lastX - x, top + lastY - y
+				lastX, lastY = x, y
+				PlaceMap()
+			end
+		end)
+	end)
+	frame:SetScript("OnMouseUp", Stop)
+	frame:SetScript("OnHide", Stop)
 end
 
 local function PlacePlayer()
@@ -196,31 +283,46 @@ function tab:Build(pane)
 	mapPane:SetPoint("TOPLEFT")
 	mapPane:SetPoint("BOTTOMLEFT")
 	mapPane:SetWidth(VIEW_WIDTH)
+	self.mapPane = mapPane
 	local clip = CreateFrame("Frame", nil, mapPane)
 	clip:SetAllPoints()
 	clip:SetClipsChildren(true)
+	MakeMovable(clip)
 	self.canvas = CreateFrame("Frame", nil, clip)
-	self.canvas:SetPoint("TOPLEFT")
 	self.view = ns.CreateRouteView(clip)
-	self.view:SetPoint("TOPLEFT")
 	self.view:SetFrameLevel(self.canvas:GetFrameLevel() + 2)
-	self.width, self.height = VIEW_WIDTH, VIEW_HEIGHT
+	self.artWidth, self.artHeight = VIEW_WIDTH, VIEW_HEIGHT
 
-	local top = CreateFrame("Frame", nil, clip)
-	top:SetAllPoints()
-	top:SetFrameLevel(self.view:GetFrameLevel() + 2)
-	self.arrow = top:CreateTexture(nil, "OVERLAY")
+	local overlay = CreateFrame("Frame", nil, clip)
+	overlay:SetAllPoints()
+	overlay:SetFrameLevel(self.view:GetFrameLevel() + 2)
+	self.arrow = overlay:CreateTexture(nil, "OVERLAY")
 	self.arrow:SetTexture("Interface\\Minimap\\MinimapArrow")
 	self.arrow:SetSize(28, 28)
 	self.arrow:Hide()
 	local wait = 0
-	top:SetScript("OnUpdate", function(_, elapsed)
+	overlay:SetScript("OnUpdate", function(_, elapsed)
 		wait = wait - elapsed
 		if wait <= 0 then
 			wait = 0.1
 			PlacePlayer()
 		end
 	end)
+
+	self.large = UI.Button(overlay, "Enlarge", 80, function()
+		isLarge = not isLarge
+		ns.Refresh()
+	end)
+	self.large:SetPoint("TOPRIGHT", -8, -8)
+	self.plus = UI.Button(overlay, "+", 24, function()
+		ZoomMiddle(1.5)
+	end)
+	self.plus:SetPoint("RIGHT", self.large, "LEFT", -4, 0)
+	self.minus = UI.Button(overlay, "-", 24, function()
+		ZoomMiddle(1 / 1.5)
+	end)
+	self.minus:SetPoint("RIGHT", self.plus, "LEFT", -4, 0)
+	PlaceMap()
 
 	local side = UI.Pane(pane)
 	side:SetPoint("TOPLEFT", mapPane, "TOPRIGHT", 8, 0)
@@ -254,12 +356,18 @@ function tab:Build(pane)
 	self.note:SetTextColor(0.63, 0.63, 0.63)
 end
 
+function tab:GetWindowSize()
+	local width, height = ExtraSize()
+	return WINDOW_WIDTH + width, WINDOW_HEIGHT + height
+end
+
 function tab:Paint()
 	local maps, best = GetMaps()
 	shownMap = shownMap or best
 	local mapID = shownMap
 	self.next:SetShown(#maps > 1)
 	self.back:SetShown(#maps > 1)
+	self.large:SetText(isLarge and "Shrink" or "Enlarge")
 	for _, switch in ipairs(self.switches) do
 		switch.Paint() -- The world map has the same ones
 	end
@@ -274,11 +382,8 @@ function tab:Paint()
 		PaintMap(mapID)
 	end
 	self.title:SetText(MapName(mapID))
-	self.view:Draw(mapID, self.width, self.height, {
-		route = true,
-		enemies = ns.GetSetting("routeEnemies"),
-		spots = ns.GetSetting("routeSpots"),
-	})
+	PlaceMap()
+	DrawRoute()
 	PlacePlayer()
 
 	local route = ns.GetRoute(mapID)
@@ -287,5 +392,5 @@ function tab:Paint()
 	self.visits:SetText(route and route.visits or 0)
 	self.note:SetText((route and "Bigger dots: you gathered there more often."
 		or "Your route shows after you gathered at three places in this zone.")
-		.. "\nRed: you often got into fights there.")
+		.. "\nRed: you often got into fights there.\nTurn the mouse wheel to zoom, and drag the map to move it.")
 end
