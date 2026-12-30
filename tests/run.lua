@@ -318,11 +318,12 @@ Fire("PLAYER_REGEN_ENABLED"); Same(ns.GetFights(7)["60:70"].count, 2, "the end o
 Fire("PLAYER_REGEN_DISABLED"); slash("pause"); Fire("PLAYER_REGEN_ENABLED"); slash("pause"); Same(ns.GetFights(7)["60:70"].count, 2, "paused during a fight")
 -- Enemies that spawn from a node don't count, others do
 local function Gather(guid) lootGUID = guid; Fire("LOOT_READY"); Fire("LOOT_CLOSED") end
-Gather("GameObject-0-1"); now = now + 3; Fight(20); Same(ns.GetFights(7)["60:70"].count, 2, "spawned from a node")
-now = now + 60; Fire("PLAYER_REGEN_DISABLED"); now = now + 2.5; Gather("GameObject-0-1"); Fire("PLAYER_REGEN_ENABLED")
+Gather("GameObject-0-1"); now = now + 1; Fight(20); Same(ns.GetFights(7)["60:70"].count, 2, "spawned from a node")
+now = now + 60; Fire("PLAYER_REGEN_DISABLED"); now = now + 0.5; Gather("GameObject-0-1"); Fire("PLAYER_REGEN_ENABLED")
 Same(ns.GetFights(7)["60:70"].count, 2, "spawned before the loot came")
-now = now + 11; Fight(5); Same(ns.GetFights(7)["60:70"].count, 3, "long after gathering")
-Gather("GameObject-0-1"); position = { 0.7, 0.7 }; now = now + 5; Fight(5); Same(ns.GetFights(7)["70:70"].count, 1, "elsewhere after gathering")
+Gather("GameObject-0-1"); now = now + 3; Fight(5); Same(ns.GetFights(7)["60:70"].count, 3, "a little after gathering")
+position = { 0.7, 0.7 }; now = now + 60; Fire("PLAYER_REGEN_DISABLED"); now = now + 5; Gather("GameObject-0-1"); Fire("PLAYER_REGEN_ENABLED")
+Same(ns.GetFights(7)["70:70"].count, 1, "gathered during a fight")
 now = now + 60; Gather("Creature-0-1"); Fight(5); Same(ns.GetFights(7)["70:70"].count, 2, "after looting an enemy")
 position = { 0.6, 0.7 }; FarmScoutDB.combat[7]["70:70"] = nil
 position = { 0.52, 0.38 }

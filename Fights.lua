@@ -1,30 +1,18 @@
 -- Where the player gets into fights and for how long, to find the areas with many enemies.
 -- Enemies that spawn from a herb or ore the player gathered don't belong to the area, so
--- a fight that starts right after gathering, at that place, is left out.
+-- a fight that starts at the moment of gathering is left out. All others count.
 local _, ns = ...
 
-local AMBUSH_SECONDS = 10 -- After gathering, for a fight to count as caused by it
-local AMBUSH_YARDS = 50
-local LATE_LOOT = 3 -- The enemies can attack before the loot arrives
+local AFTER_LOOT = 2 -- Seconds in which the enemies of a node attack
+local BEFORE_LOOT = 1 -- They can also be faster than the loot
 
-local gathered -- The last herb or ore: time, mapID, x and y
+local gatheredAt = -math.huge -- When the last herb or ore was opened
 local fight -- The one going on: time, mapID, x, y and isAmbush
 
 -- Per square of 1% of the map, like the spots in Session.lua.
 -- Each has x, y, count, seconds and last.
 function ns.GetFights(mapID)
 	return ns.db.combat[mapID] or {}
-end
-
-local function IsNear(a, b)
-	if a.mapID ~= b.mapID then
-		return false
-	end
-	local width, height = C_Map.GetMapWorldSize(a.mapID)
-	if not width or width <= 0 or height <= 0 then
-		return true
-	end
-	return ((a.x - b.x) * width) ^ 2 + ((a.y - b.y) * height) ^ 2 <= AMBUSH_YARDS ^ 2
 end
 
 local function Here()
@@ -34,15 +22,15 @@ end
 
 -- Called when the player opens a herb, ore or chest.
 function ns.OnGather()
-	gathered = Here()
-	if fight and gathered and gathered.time - fight.time <= LATE_LOOT and IsNear(fight, gathered) then
+	gatheredAt = GetTime()
+	if fight and gatheredAt - fight.time <= BEFORE_LOOT then
 		fight.isAmbush = true
 	end
 end
 
 local function StartFight()
 	fight = ns.IsCounting() and Here() or nil
-	if fight and gathered and fight.time - gathered.time <= AMBUSH_SECONDS and IsNear(fight, gathered) then
+	if fight and fight.time - gatheredAt <= AFTER_LOOT then
 		fight.isAmbush = true
 	end
 end

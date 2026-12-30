@@ -17,7 +17,7 @@ Items count at their vendor price. If MarketKeeper is installed and offers `Mark
 
 For the best spots, each map is divided into areas of 20% of its width and height. FarmScout saves what you loot in an area and how long you are there. Gold per hour shows after 3 minutes in an area.
 
-The Route tab and the world map color the areas where you fight during a session. They go from yellow over orange to red, the more fights you have there and the longer you are in combat. A fight that starts within 10 seconds of gathering, at the same place, doesn't count, as herbs and ore can spawn enemies.
+The Route tab and the world map color the areas where you fight during a session. They go from yellow over orange to red, the more fights you have there and the longer you are in combat. A fight that starts at the moment you gather doesn't count, as herbs and ore can spawn enemies.
 
 ## Map HUD
 
