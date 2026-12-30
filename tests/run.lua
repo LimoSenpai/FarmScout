@@ -183,6 +183,7 @@ local function Fire(event, ...)
 		if frame.events[event] then frame.scripts.OnEvent(frame, event, ...) end
 	end
 end
+local notes -- Put in place of the release notes
 local function Load(locale)
 	frames, named, tickers, LibStub = {}, {}, {}, nil
 	LOOT_ITEM_SELF = locale and "Ihr erhaltet Beute: %1$s." or "You receive loot: %s."
@@ -191,8 +192,12 @@ local function Load(locale)
 	local ns = {}
 	LimoUINews = nil
 	for line in io.lines("FarmScout.toc") do
-		ns.version = line:match("^## Version: (%S+)") or ns.version
-		if line:match("%.lua%s*$") then assert(loadfile((strtrim(line):gsub("\\", "/"))))("FarmScout", ns) end
+		if line:match("%.lua%s*$") then 
+			local file = assert(io.open((strtrim(line):gsub("\\", "/"))))
+			local code = file:read("*a"):gsub("local RELEASES = {}", notes or "%0")
+			file:close()
+			assert(loadstring(code, "@" .. strtrim(line)))("FarmScout", ns)
+		 end
 	end
 	Fire("ADDON_LOADED", "FarmScout")
 	Fire("PLAYER_LOGIN")
@@ -420,7 +425,7 @@ button.scripts.OnClick(button, "RightButton"); Same(named.FarmScoutOptions:IsSho
 local entry = LibStub("LibDataBroker-1.1"):GetDataObjectByName("FarmScout")
 entry.OnTooltipShow(button); entry.OnClick(button, "LeftButton"); Same(window:IsShown(), false, "data broker")
 ns.SetSetting("minimapButton", false); Same(button:IsShown(), false, "button turned off")
-Same(#LimoUIPages.FarmScout.groups[1].options, 13, "options in LimoUI")
+Same(#LimoUIPages.FarmScout.groups[1].options, 12, "options in LimoUI")
 local points = button.points
 button:SetParent(UIParent); ns.SetSetting("minimapButton", true)
 Same(button.points, points, "left alone while the HUD has the minimap")
@@ -430,13 +435,18 @@ FarmScoutDB, MarketKeeper = nil, nil; ns = Load()
 for _, tab in ipairs({ "session", "spots", "route", "history" }) do ns.Open(tab) end
 Same(ns.Money(1234567), "123 |cffffd35ag|r", "gold"); Same(ns.Money(1234), "12 |cffc7c7cfs|r 34 |cffeda55fc|r", "silver")
 
--- What's new: not for someone new, once for everyone else, and again from the options
+-- What's new: nothing without notes. Otherwise not for someone new, once for everyone else,
+-- and again from the options
 local function News() return named.LimoUI_ReleaseNotes end
-Same(FarmScoutDB.seenVersion, "v" .. ns.version, "someone new has seen it, and the notes match the .toc")
-Same(News(), nil, "no news for someone new")
+Same(News(), nil, "no window without notes"); Same(FarmScoutDB.seenVersion, nil, "nothing seen without notes")
+Same(#LimoUIPages.FarmScout.groups[1].options, 12, "no button without notes")
+FarmScoutDB.seenVersion = "v0.3.0"; ns = Load(); Same(News(), nil, "no window after an update without notes")
+notes = 'local RELEASES = { { version = "v9.0.0", { group = "new", id = "a", icon = "a" }, { group = "fixed", id = "b", icon = "b" } } }'
+FarmScoutDB = nil; ns = Load()
+Same(FarmScoutDB.seenVersion, "v9.0.0", "someone new has seen it"); Same(News(), nil, "no news for someone new")
 FarmScoutDB.seenVersion = "v0.3.0"; ns = Load()
-Same(News():IsShown(), true, "news after an update")
-Same(#News().rows, 8, "all changes listed")
+Same(News():IsShown(), true, "news after an update"); Same(#News().rows, 2, "all changes listed")
+Same(#LimoUIPages.FarmScout.groups[1].options, 13, "button for the notes")
 News():Hide(); ns.ToggleNews(); Same(News():IsShown(), true, "news from the options")
 ns.ToggleNews(); Same(News():IsShown(), false, "news closes")
 

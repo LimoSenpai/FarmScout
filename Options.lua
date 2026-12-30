@@ -34,7 +34,9 @@ local function Visible()
 			table.insert(list, setting)
 		end
 	end
-	table.insert(list, NEWS)
+	if ns.hasNews then
+		table.insert(list, NEWS)
+	end
 	return list
 end
 
