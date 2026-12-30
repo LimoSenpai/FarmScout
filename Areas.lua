@@ -1,11 +1,11 @@
 -- The best spots. Single nodes are too small to compare, so a map is divided into areas
--- of 10% of its width and height. Session.lua saves what was looted where, and this file
--- how long the player was in each area.
+-- of 20% of its width and height. Session.lua saves what was looted where, and this file
+-- how long the player was where, in finer squares of 10%.
 local _, ns = ...
 
 local TICK = 5 -- Seconds between two looks at where the player is
 local AWAY = 600 -- After so many seconds elsewhere, coming back is a new visit
-local MIN_SECONDS = 300 -- Before that, gold per hour says little
+local MIN_SECONDS = 180 -- Before that, gold per hour says little
 
 local lastTick
 
@@ -60,6 +60,25 @@ function ns.AddAreaMoney(copper)
 	end
 end
 
+-- Adds what is saved for the four squares of an area.
+local function AddSquares(area, column, row)
+	area.seconds, area.visits, area.money = 0, 1, 0
+	local squares = ns.db.areas[area.mapID] or {}
+	for x = column * 2, column * 2 + 1 do
+		for y = row * 2, row * 2 + 1 do
+			local square = squares[x .. ":" .. y]
+			if square then
+				area.seconds = area.seconds + square.seconds
+				-- Not added up, as one visit often crosses several squares
+				area.visits = math.max(area.visits, square.visits)
+				if ns.GetSetting("countMoney") then
+					area.money = area.money + square.money
+				end
+			end
+		end
+	end
+end
+
 -- All areas with loot, best first. goldPerHour is nil while too little time was spent
 -- there; those come last. x and y are the middle of where the loot was, in percent.
 function ns.GetBestAreas()
@@ -68,15 +87,13 @@ function ns.GetBestAreas()
 		local onMap = {}
 		for _, spot in pairs(spots) do
 			-- Spots are squares of 1%
-			local key = math.floor(spot.x / 10) .. ":" .. math.floor(spot.y / 10)
+			local column, row = math.floor(spot.x / 20), math.floor(spot.y / 20)
+			local key = column .. ":" .. row
 			local area = onMap[key]
 			if not area then
 				area = { key = mapID .. "/" .. key, mapID = mapID, x = 0, y = 0, weight = 0, counts = {}, last = 0 }
 				onMap[key] = area
-				local saved = ns.db.areas[mapID] and ns.db.areas[mapID][key]
-				area.seconds = saved and saved.seconds or 0
-				area.visits = saved and saved.visits or 1
-				area.money = saved and ns.GetSetting("countMoney") and saved.money or 0
+				AddSquares(area, column, row)
 				table.insert(found, area)
 			end
 			local weight = math.max(spot.visits, 1)

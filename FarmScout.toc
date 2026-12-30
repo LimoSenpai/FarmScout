@@ -11,9 +11,11 @@
 
 Settings.lua
 Prices.lua
+Knowledge.lua
 Session.lua
 Loot.lua
 Areas.lua
+Fights.lua
 Skin.lua
 Window.lua
 Options.lua
