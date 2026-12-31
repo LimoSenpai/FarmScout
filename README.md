@@ -2,7 +2,7 @@
 
 FarmScout is a World of Warcraft addon in the LimoUI Suit. It records what you farm: loot, value and gold per hour for each session.
 
-Open the window with the minimap button or `/farmscout`. It has four tabs: this session, the best spots, the route and the history. Right-click the minimap button for the map HUD. The cog in the window opens the options, where you can also change what the right-click does.
+Open the window with the minimap button or `/farmscout`. It has five tabs: this session, the best spots, the route, the warband bank and the history. Right-click the minimap button for the map HUD. The cog in the window opens the options, where you can also change what the right-click does.
 
 - `/farmscout start` starts a session and opens the window.
 - `/farmscout pause` pauses it, or lets it go on. Paused, neither time nor loot counts.
@@ -10,6 +10,7 @@ Open the window with the minimap button or `/farmscout`. It has four tabs: this 
 - `/farmscout hud` opens and closes the map HUD. You can also set a key for it in the game's key bindings, under AddOns.
 - `/farmscout route` shows your route on the zone's map. It is on the world map too: the FarmScout button beside the map has a menu for what you see there.
 - `/farmscout share` opens the window for sharing your spots.
+- `/farmscout bank` opens the Warband bank tab.
 - `/farmscout options` opens the options.
 
 A session goes on after a relog or `/reload`. Only time in the game counts. In an instance, such as a dungeon or a delve, it pauses by itself, because the game can hide loot from addons there. It goes on when you leave. If you farm in instances, click Resume there or turn this off in the options.
@@ -33,6 +34,23 @@ FarmScout also saves when and where you gathered each herb or ore during a sessi
 The Route tab has a button **Share my spots**. An addon can't send anything itself, so it gives you a link to [farmscout.pages.dev](https://farmscout.pages.dev). You open it in your browser, see your spots on a map there, and send them if you like. If the link gets too long, you get a code to paste into the page instead.
 
 It holds where you gathered, which herb or ore, and how often. It doesn't hold your name, realm, times, gold, or anything from GatherMate2. After you click "I sent them", the next link holds only new places. Your own finds, route and best spots stay as they are. If sending didn't work, "Share all again" makes a link with everything. The places are meant for a map that comes with a later version of FarmScout.
+
+## Warband bank
+
+FarmScout can put what you gathered into the warband bank when you open a bank. This is off until you turn on "Store gathered items" on the Warband bank tab or in the options. There you also choose:
+
+- what to store: herbs and ore, only one of them, materials (also cloth, leather, meat, fish and elements), or everything that the game calls a crafting reagent, such as motes.
+- how much of it: only what this character looted since it was last stored, or everything of that kind in the bags.
+- how many of each item always stay in your bags.
+- whether a chat line lists what was stored or taken out.
+
+It fills up stacks that are already in the bank first. After that it uses empty slots, in tabs that you set to reagents before others. Items that can still be refunded stay in your bags. Loot that the game hides from addons, as it can in instances, doesn't count as looted.
+
+FarmScout can also take items out, for example materials for a crafter. Each crafting profession has its own list, for all your characters that have it at the highest level. The lists are on the Warband bank tab. The tab shows the reagents in the warband bank. Click one to add it, or drop one from your bags on the list, and type how many of it to have in the bags. When one of these characters opens a bank, FarmScout takes out what is missing. "Take out now" does the same while the bank is open. An empty list takes nothing out. Storing leaves the amounts on the list in the bags of these characters.
+
+The highest level is the one in the game's professions book, such as 100/100 in the newest expansion that the character has learned. If a character has two such professions with the same item, the larger amount counts.
+
+The list shows the warband bank as it was when you last opened a bank, only with what professions need.
 
 ## Map HUD
 

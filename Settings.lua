@@ -4,6 +4,7 @@
 --   names        what the choices are called, if they need a name
 --   apply        runs after a change
 --   needsReload  the change only shows after a reload
+--   button       the text of a button, instead of a value; onClick runs with a click
 --   isHidden     whether to leave the setting out
 local _, ns = ...
 
@@ -19,6 +20,7 @@ ns.settingGroups = {
 	{ key = "sessions", title = "Sessions", column = 1 },
 	{ key = "hud", title = "Map HUD", column = 2 },
 	{ key = "rings", title = "Map HUD: distance rings", column = 2 },
+	{ key = "warbank", title = "Warband bank", column = 1 },
 	{ key = "windows", title = "Windows and world map", column = 1 },
 }
 
@@ -156,6 +158,59 @@ ns.settings = {
 		choices = RING_RANGES,
 		label = "Second ring: yards",
 		explanation = "How far the ring is from you. The map shows a little over 200 yards.",
+	},
+	{
+		key = "warbankStore",
+		group = "warbank",
+		default = false,
+		label = "Store gathered items",
+		explanation = "Puts what you gathered into the warband bank when you open a bank. It stops when you close the bank.",
+	},
+	{
+		key = "warbankKind",
+		group = "warbank",
+		default = "both",
+		choices = { "both", "herb", "ore", "all", "reagents" },
+		names = { both = "Herbs and ore", herb = "Herbs", ore = "Ore", all = "Materials", reagents = "All reagents" },
+		label = "What to store",
+		explanation = "Materials are herbs and ore, and also cloth, leather, meat, fish and elements. All reagents is everything that the game calls a crafting reagent, such as motes, also crafted ones.",
+	},
+	{
+		key = "warbankSource",
+		group = "warbank",
+		default = "looted",
+		choices = { "looted", "bags" },
+		names = { looted = "Only looted", bags = "All in bags" },
+		label = "How much of it",
+		explanation = "Only looted: what this character looted since it was last stored, also without a session. What you bought or took out of the bank stays in your bags. All in bags: everything of that kind.",
+	},
+	{
+		key = "warbankKeep",
+		group = "warbank",
+		default = 0,
+		choices = { 0, 20, 50, 100, 200 },
+		label = "Keep in your bags",
+		explanation = "So many of each item always stay in your bags. Each quality counts as its own item.",
+	},
+	{
+		key = "warbankList",
+		group = "warbank",
+		button = "Open lists",
+		onClick = function()
+			if FarmScoutOptions and FarmScoutOptions:IsShown() then
+				ns.ToggleOptions() -- It would be in front
+			end
+			ns.Open("warbank")
+		end,
+		label = "Take items out",
+		explanation = "Each profession has a list of items for its crafters. When a character with this profession at the highest level opens a bank, FarmScout takes out what is missing in the bags. An empty list takes nothing out.",
+	},
+	{
+		key = "warbankChat",
+		group = "warbank",
+		default = true,
+		label = "Say it in chat",
+		explanation = "A chat line lists what was stored or taken out.",
 	},
 	{
 		key = "worldMap",

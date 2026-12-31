@@ -97,7 +97,7 @@ local function CreateChoice(parent, setting, width)
 		local value = ns.GetSetting(setting.key)
 		button:SetText(setting.names and setting.names[value] or value)
 	end
-	button = UI.Button(parent, "", width or setting.names and 90 or 60, function()
+	button = UI.Button(parent, "", width or setting.names and 104 or 60, function()
 		local index = 0
 		for i, value in ipairs(setting.choices) do
 			if value == ns.GetSetting(setting.key) then
@@ -193,13 +193,17 @@ local function DescribeForLimoUI(group)
 	local list = {}
 	for _, setting in ipairs(Visible(group)) do
 		local entry = { name = setting.label, tooltip = setting.explanation }
-		entry.type = setting.choices and "choice" or "switch"
-		entry.reload = setting.needsReload
-		entry.get = function()
-			return ns.GetSetting(setting.key)
-		end
-		entry.set = function(value)
-			ns.SetSetting(setting.key, value)
+		if setting.button then
+			entry.type, entry.text, entry.onClick = "button", setting.button, setting.onClick
+		else
+			entry.type = setting.choices and "choice" or "switch"
+			entry.reload = setting.needsReload
+			entry.get = function()
+				return ns.GetSetting(setting.key)
+			end
+			entry.set = function(value)
+				ns.SetSetting(setting.key, value)
+			end
 		end
 		if setting.choices then
 			entry.choices = {}

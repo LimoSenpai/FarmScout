@@ -25,9 +25,11 @@ SlashCmdList.FARMSCOUT = function(message)
 		ns.Open("route")
 	elseif command == "share" then
 		ns.ToggleShare()
+	elseif command == "bank" then
+		ns.Open("warbank")
 	elseif command:find("option", 1, true) then
 		ns.ToggleOptions()
 	else
-		ns.Print("/farmscout opens the window. Also: start, pause, stop, hud, route, share and options.")
+		ns.Print("/farmscout opens the window. Also: start, pause, stop, hud, route, share, bank and options.")
 	end
 end

@@ -75,6 +75,7 @@ local function DescribeItem(itemID)
 	local name, link = C_Item.GetItemInfo(itemID)
 	return NameOf(link) or name or "Loading...", C_Item.GetItemIconByID(itemID) or QUESTION_MARK, link
 end
+ns.DescribeItem = DescribeItem
 
 -------------------------------------------------------------------------------
 -- Parts
@@ -95,6 +96,7 @@ local function Fit(text, width)
 	text:SetTextScale(scale)
 	return scale
 end
+UI.Fit = Fit
 
 function UI.Tooltip(frame, title, line)
 	frame:SetScript("OnEnter", function(self)
@@ -242,7 +244,8 @@ end
 -- A list with gray headers above a thin line. Each column has a label, and either left or
 -- right: how far it is from that side. A column with hasBar starts with a bar.
 -- top and bottom: the space that the pane keeps free for other things.
-local function CreateTable(pane, columns, top, bottom)
+-- height: of the pane, if it isn't in the tracker window.
+local function CreateTable(pane, columns, top, bottom, height)
 	local list = { columns = columns, rows = {} }
 	local header = CreateFrame("Frame", nil, pane)
 	header:SetPoint("TOPLEFT", 1, -top)
@@ -292,7 +295,7 @@ local function CreateTable(pane, columns, top, bottom)
 	-- icon and link: of an item, bar: 0 to 1.
 	-- width: of the pane, which can change with the side panel.
 	function list:Show(entries, width, pickedKey, emptyText)
-		local viewHeight = HEIGHT - PANE_TOP - FOOTER - top - bottom - HEADER_HEIGHT - 1
+		local viewHeight = (height or HEIGHT - PANE_TOP - FOOTER) - top - bottom - HEADER_HEIGHT - 1
 		local isLong = #entries * ROW_HEIGHT > viewHeight
 		width = width - 2 - (isLong and 18 or 0)
 		header:SetPoint("TOPRIGHT", isLong and -19 or -1, -top)
@@ -356,6 +359,7 @@ local function CreateTable(pane, columns, top, bottom)
 	end
 	return list
 end
+UI.Table = CreateTable
 
 -------------------------------------------------------------------------------
 -- What the tabs show
@@ -401,7 +405,7 @@ local function SessionEntries(session, isShort)
 end
 
 -- A tab has either columns for a table, or Build(pane), Paint() and GetWindowSize() for
--- something else, such as RouteTab.lua.
+-- something else, such as RouteTab.lua and WarbankTab.lua.
 local tabs = {}
 ns.tabs = tabs
 
@@ -533,7 +537,7 @@ tabs.history = {
 	end,
 }
 
-local ORDER = { "session", "spots", "route", "history" }
+local ORDER = { "session", "spots", "route", "warbank", "history" }
 
 -------------------------------------------------------------------------------
 -- The window

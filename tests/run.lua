@@ -4,11 +4,15 @@ local position, secret, fishing, lootGUID = { 0.4567, 0.1234 }, false, false, "G
 local vendor = { [10] = 50, [20] = 700, [30] = 50 }
 
 format, strmatch, strtrim = string.format, string.match, function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
-SlashCmdList, Enum = {}, { UIMapType = { Continent = 2, Zone = 3, Dungeon = 4, Micro = 5 }, ItemClass = { Weapon = 2, Armor = 4, Tradegoods = 7 } }
+SlashCmdList, Enum = {}, { UIMapType = { Continent = 2, Zone = 3, Dungeon = 4, Micro = 5 }, ItemClass = { Weapon = 2, Armor = 4, Tradegoods = 7 },
+	BankType = { Character = 0, Guild = 1, Account = 2 }, PlayerInteractionType = { Merchant = 5, Banker = 8, AccountBanker = 68 },
+	BagSlotFlags = { ClassEquipment = 2, ClassConsumables = 4, ClassProfessionGoods = 8, ClassJunk = 16, ClassQuestItems = 32, ClassReagents = 128 } }
 GetTime = function() return now end
 GetServerTime = function() return 1700000000 + now end
 UnitGUID = function() return "Player-1-A" end
 UnitName = function() return "Tester" end
+GetProfessions = function() end
+C_TradeSkillUI = { GetTradeSkillDisplayName = function(id) return "Craft " .. id end }
 UnitClass = function() return "Priest", "PRIEST", 5 end
 GetRealmName = function() return "Realm" end
 issecretvalue = function() return secret end
@@ -83,12 +87,16 @@ function Region:Show()
 	self.isShown = true
 	if not wasShown and self.scripts.OnShow then self.scripts.OnShow(self) end
 end
+function Region:SetEnabled(on) self.enabled = on end
+function Region:GetText() return self.text end
+function Region:HasFocus() return false end
 function Region:Hide()
 	local wasShown = self.isShown
 	self.isShown = false
 	if wasShown and self.scripts.OnHide then self.scripts.OnHide(self) end
 end
 function Region:SetShown(shown) if shown then self:Show() else self:Hide() end end
+function Region:IsVisible() return self.isShown and (not self.parent or not self.parent.IsVisible or self.parent:IsVisible()) end
 function Region:IsShown() return self.isShown end
 function Region:GetParent() return self.parent end
 function Region:SetParent(parent) self.parent = parent end
@@ -212,6 +220,7 @@ tostringall = function(...)
 	return unpack(all)
 end
 wipe = function(t) for key in pairs(t) do t[key] = nil end end
+CopyTable = function(t) local copy = {}; for key, value in pairs(t) do copy[key] = value end return copy end
 local realPrint = print
 print = function(s) printed[#printed + 1] = s end
 
@@ -534,28 +543,197 @@ local function Page()
 	for i, group in ipairs(LimoUIPages.FarmScout.groups) do counts[i] = #group.options end
 	return table.concat(counts, " ")
 end
-Same(Page(), "2 3 6 6 1", "options in LimoUI")
+Same(Page(), "2 3 6 6 6 1", "options in LimoUI")
 local points = button.points
 button:SetParent(UIParent); ns.SetSetting("minimapButton", true)
 Same(button.points, points, "left alone while the HUD has the minimap")
 
+-- The warband bank: bags and tabs hold { id, count }, and a move takes two turns of the timer
+local slots, cursor, canUse, moves, reagentSlots = {}, nil, true, {}, 0
+local noSplit, late, refuse, splitErrors = false, false, nil, 0
+local function Slot(bag, slot) return slots[bag] and slots[bag][slot] end
+bit = {
+	bor = function(...) local sum = 0; for _, n in ipairs({ ... }) do sum = sum + n end return sum end,
+	band = function(a, b) local sum, at = 0, 1; while at <= a and at <= b do if math.floor(a / at) % 2 == 1 and math.floor(b / at) % 2 == 1 then sum = sum + at end at = at * 2 end return sum end,
+}
+ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot } end }
+C_Item.GetItemMaxStackSizeByID = function() return 100 end
+C_Item.CanBeRefunded = function(at) return Slot(at.bag, at.slot).refund == true end
+GetCursorInfo = function() return cursor and "item" end
+ClearCursor = function() cursor = nil end
+C_Container = {
+	GetContainerNumSlots = function(bag) return (bag == 0 or bag >= 12) and 3 or bag == 5 and reagentSlots or 0 end,
+	GetContainerNumFreeSlots = function() return 0, 0 end,
+	GetContainerItemInfo = function(bag, slot)
+		local at = Slot(bag, slot)
+		return at and { itemID = at[1], stackCount = at[2], isLocked = at.locked }
+	end,
+	SplitContainerItem = function(bag, slot, count) cursor = { bag, slot, count } end,
+	PickupContainerItem = function(bag, slot)
+		if not cursor then cursor = { bag, slot, Slot(bag, slot)[2] } return end
+		local from = Slot(cursor[1], cursor[2])
+		assert(not from.locked, "moved while busy")
+		from.locked = true
+		moves[#moves + 1] = { from = cursor, to = { bag, slot }, turns = 2 }
+		cursor = nil
+	end,
+}
+C_Bank = {
+	CanUseBank = function() return canUse end,
+	IsItemAllowedInBankType = function(_, at) return not Slot(at.bag, at.slot).bound end,
+	FetchPurchasedBankTabIDs = function() return { 12, 13 } end,
+	FetchPurchasedBankTabData = function() return { { ID = 12, depositFlags = 2 }, { ID = 13, depositFlags = 128 } } end,
+}
+local After = C_Timer.After
+C_Timer.After = function(_, f)
+	for i = #moves, 1, -1 do
+		local move = moves[i]
+		move.turns = move.turns - 1
+		if move.turns == 0 then
+			local from, to = Slot(move.from[1], move.from[2]) or {}, Slot(unpack(move.to))
+			if to and to[1] == from[1] then move.from[3] = math.min(move.from[3], 100 - to[2]) end
+			if to and to[1] ~= (move.id or from[1]) or noSplit and from[2] ~= move.from[3] and move.to[1] >= 12 or refuse and move.to[1] == refuse[1] and move.to[2] == refuse[2] then
+				splitErrors, from.locked = splitErrors + 1, nil
+				table.remove(moves, i)
+			elseif late and not move.hasLeft then
+				-- The bags show it first, the bank three turns later
+				move.hasLeft, move.turns, move.id = true, 3, from[1]
+				from[2], from.locked = from[2] - move.from[3], nil
+				if from[2] == 0 then slots[move.from[1]][move.from[2]] = nil end
+			elseif move.hasLeft then
+				if to then to[2] = to[2] + move.from[3] else slots[move.to[1]][move.to[2]] = { move.id, move.from[3] } end
+				table.remove(moves, i)
+			else
+			if to then to[2] = to[2] + move.from[3] else slots[move.to[1]][move.to[2]] = { from[1], move.from[3] } end
+			assert(Slot(unpack(move.to))[1] == from[1] and Slot(unpack(move.to))[2] <= 100, "bad place")
+			from[2], from.locked = from[2] - move.from[3], nil
+			if from[2] == 0 then slots[move.from[1]][move.from[2]] = nil end
+			table.remove(moves, i)
+			end
+		end
+	end
+	f()
+end
+local function Bank(bags, first, second)
+	slots = { [0] = bags, [5] = {}, [12] = first or {}, [13] = second or {} }; printed = {}
+	Fire("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", 8); Fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 8)
+	local text = {}
+	for _, bag in ipairs({ 0, 12, 13 }) do
+		for slot = 1, 3 do local at = Slot(bag, slot); text[#text + 1] = at and at[1] .. "x" .. at[2] or "-" end
+	end
+	return table.concat(text, " ")
+end
+local herb = "Ihr erhaltet Beute: " .. Link(10) .. "x"
+FarmScoutDB = nil; ns = Load(true)
+Same(Bank({ { 10, 50 } }), "10x50 - - - - - - - -", "nothing is stored by default")
+ns.SetSetting("warbankStore", true)
+Same(Bank({ { 10, 50 } }), "10x50 - - - - - - - -", "not looted")
+Fire("CHAT_MSG_LOOT", herb .. "30."); Fire("CHAT_MSG_LOOT", "Ihr erhaltet Beute: " .. Link(40) .. "x5.")
+Same(Bank({ { 10, 50 }, { 40, 5 } }), "10x20 40x5 - - - - 10x30 - -", "only what was looted, into the tab for reagents")
+Same(#printed, 1, "one chat line"); Same(printed[1]:find("Stored in the warband bank: 30 ", 1, true) ~= nil, true, "chat line")
+Same(Bank({ { 10, 20 } }), "10x20 - - - - - - - -", "stored only once")
+Fire("CHAT_MSG_LOOT", herb .. "30."); Bank({}); Same(Bank({ { 10, 30 } }), "10x30 - - - - - - - -", "looted ones were sold")
+ns.SetSetting("warbankSource", "bags"); ns.SetSetting("warbankKeep", 20); ns.SetSetting("warbankChat", false)
+Same(Bank({ { 10, 60 }, { 10, 100 }, { 30, 15 } }, { { 10, 90 } }), "10x20 - 30x15 10x100 - - 10x100 10x30 -", "fills stacks, keeps some")
+Same(#printed, 0, "no chat line")
+ns.SetSetting("warbankKeep", 0); ns.SetSetting("warbankKind", "ore")
+Same(Bank({ { 10, 60 }, { 30, 15 }, { 30, 9, bound = true } }), "10x60 - 30x9 - - - 30x15 - -", "only ore, nothing bound")
+Same(Bank({ { 30, 9, refund = true } }), "30x9 - - - - - - - -", "keeps what can be refunded")
+local full = { { 1, 1 }, { 1, 1 }, { 1, 1 } }
+Same(Bank({ { 30, 15 } }, full, { { 1, 1 }, { 30, 95 }, { 1, 1 } }), "30x10 - - 1x1 1x1 1x1 1x1 30x100 1x1", "full bank")
+Same(printed[1]:find("no room", 1, true) ~= nil, true, "says that it is full")
+canUse = false; Same(Bank({ { 30, 15 } }), "30x15 - - - - - - - -", "bank not available"); canUse = true
+cursor = { 0, 1, 1 }; Same(Bank({ { 30, 15 } }), "30x15 - - - - - - - -", "the player holds something"); Same(printed[1]:find("couldn't be moved", 1, true) ~= nil, true, "says that it gave up"); cursor = nil
+-- Taking out, for a profession at the highest level
+local level = 100
+GetProfessions = function() return nil, 4, nil, 5, nil end
+GetProfessionInfo = function(index)
+	if index == 4 then return "Alchemy", 1, level, 100, 1, 1, 171, 0, 1, 1, "Midnight Alchemy" end
+	return "Fishing", 1, 100, 100, 1, 1, 356
+end
+local alchemy = ns.GetTakeOut(171)
+ns.SetSetting("warbankStore", false); ns.SetSetting("warbankChat", true)
+Same(Bank({}, { { 10, 90 } }), "- - - 10x90 - - - - -", "an empty list takes nothing out")
+Same(ns.db.warbank[10], 90, "remembers what is in the bank")
+alchemy[10] = 50
+Same(Bank({ { 10, 20 } }, { { 10, 90 } }), "10x50 - - 10x60 - - - - -", "fills up to the amount")
+Same(#printed, 1, "one line for taking out"); Same(printed[1]:find("Taken out of the warband bank: 30 ", 1, true) ~= nil, true, "taking out in the chat")
+level = 99; Same(Bank({}, { { 10, 90 } }), "- - - 10x90 - - - - -", "not at the highest level")
+level = 100; alchemy[10] = nil; ns.GetTakeOut(164)[10] = 50
+Same(Bank({}, { { 10, 90 } }), "- - - 10x90 - - - - -", "not this profession"); ns.GetTakeOut(164)[10] = nil; alchemy[10] = 50
+Same(Bank({ { 10, 70 } }, { { 10, 90 } }), "10x70 - - 10x90 - - - - -", "has enough")
+alchemy[10] = 150
+Same(Bank({ { 10, 90 }, { 1, 1 } }, { { 10, 30 } }, { { 10, 100 } }), "10x100 1x1 10x50 - - - 10x70 - -", "from several stacks into several")
+Same(Bank({ { 10, 90 } }, { { 10, 30 } }), "10x100 10x20 - - - - - - -", "takes what there is")
+Same(printed[2]:find("Still missing: 30 ", 1, true) ~= nil, true, "says what is missing")
+Bank({ { 10, 100 }, { 10, 20 } }); Same(#printed, 0, "says it once")
+ns.TakeOutNow(); Same(#printed, 0, "nothing without a bank")
+Same(Bank({ { 1, 1 }, { 1, 1 }, { 10, 95 } }, { { 10, 80 } }), "1x1 1x1 10x100 10x75 - - - - -", "full bags")
+Same(printed[#printed]:find("Your bags have no room", 1, true) ~= nil, true, "says that the bags are full")
+ns.SetSetting("warbankStore", true); ns.SetSetting("warbankKind", "both"); alchemy[10] = 40
+Same(Bank({ { 10, 60 }, { 30, 5 } }), "10x40 - - - - - 30x5 10x20 -", "stores only what is above the list")
+Same(Bank({ { 10, 10 }, { 30, 5 } }, { { 10, 80 } }), "10x40 - - 10x50 - - 30x5 - -", "stores and takes out")
+reagentSlots = 1; local plain = C_Item.GetItemInfo
+C_Item.GetItemInfo = function() return "n", nil, 1, 1, 1, "", "", 1, "", 1, 1, 1, 1, 1, 1, nil, true end
+ns.SetSetting("warbankStore", false); Same(Bank({}, { { 10, 90 } }), "- - - 10x50 - - - - -", "a reagent"); Same(Slot(5, 1)[2], 40, "into the reagent bag")
+ns.SetSetting("warbankStore", true); ns.SetSetting("warbankSource", "bags"); ns.SetSetting("warbankKind", "all"); reagentSlots = 0; alchemy[10] = nil
+Same(Bank({ { 40, 5 } }), "40x5 - - - - - - - -", "a reagent of another kind isn't a material")
+ns.SetSetting("warbankKind", "reagents"); Same(Bank({ { 40, 5 } }), "- - - - - - 40x5 - -", "all reagents")
+C_Item.GetItemInfo = function() return "n" end; Same(Bank({ { 40, 5 } }), "40x5 - - - - - - - -", "not a reagent")
+C_Item.GetItemInfo = plain
+
+-- The bank shows what arrives later than the bags do
+ns.SetSetting("warbankStore", true); ns.SetSetting("warbankSource", "bags"); ns.SetSetting("warbankKeep", 20); ns.SetSetting("warbankKind", "both")
+alchemy[10] = nil; late = true
+Same(Bank({ { 10, 60 }, { 30, 50 } }), "10x20 30x20 - - - - 10x40 30x30 -", "waits until the bank shows it"); Same(splitErrors, 0, "no errors")
+late, refuse = false, { 13, 1 }
+Same(Bank({ { 10, 60 } }), "10x20 - - - - - - 10x40 -", "tries another place after an error"); Same(splitErrors, 2, "a split and a stack failed")
+refuse = nil; noSplit = true; splitErrors = 0
+Same(Bank({ { 10, 60 }, { 30, 50 } }), "10x20 30x20 - - - - 10x40 30x30 -", "splits in the bags if it has to"); Same(splitErrors, 1, "tries it only once")
+noSplit = false
+refuse = nil; alchemy[10] = 40; ns.SetSetting("warbankStore", false); ns.SetSetting("warbankKeep", 0)
+
+-- The window for the list
+SlashCmdList.FARMSCOUT("bank")
+local takeOut = ns.tabs.warbank
+Same(takeOut.name.text, "Craft 171", "opens with the profession of this character")
+Same(takeOut.level.text, "Midnight Alchemy 100/100: takes out here.", "at the highest level")
+level = 62; ns.RefreshTakeOut(); Same(takeOut.level.text, "Midnight Alchemy 62/100: not yet.", "not yet"); level = 100
+takeOut.crafts[2].scripts.OnClick(); Same(takeOut.name.text, "Craft 164", "another profession")
+Same(takeOut.level.text:find("doesn't have", 1, true) ~= nil, true, "not learned"); Same(takeOut.list.rows[1]:IsShown(), false, "its own list")
+takeOut.crafts[1].scripts.OnClick()
+Same(takeOut.now.enabled, false, "nothing to take out from without a bank")
+ns.db.warbank = { [10] = 90, [30] = 5 }; ns.RefreshTakeOut()
+Same(takeOut.bank.rows[2]:IsShown(), true, "what is in the bank")
+C_Item.GetItemInfo = function() return "n" end; ns.db.warbank[20] = 3; ns.RefreshTakeOut()
+Same(takeOut.bank.rows[3] and takeOut.bank.rows[3]:IsShown() or false, false, "only reagents"); C_Item.GetItemInfo = plain
+takeOut.bank.rows[2].scripts.OnClick(takeOut.bank.rows[2]); Same(alchemy[30], 100, "a click adds it")
+local row = takeOut.list.rows[2]; Same(row.itemID, 30, "the new row")
+row.amount.box:SetText("250"); row.amount.box.scripts.OnEditFocusLost(row.amount.box); Same(alchemy[30], 250, "types an amount")
+row.amount.box:SetText(""); row.amount.box.scripts.OnEditFocusLost(row.amount.box); Same(alchemy[30], 250, "an empty amount changes nothing")
+row.remove.scripts.OnClick(row.remove); Same(alchemy[30], nil, "the cross removes it"); Same(row:IsShown(), false, "and its row")
+GetCursorInfo = function() return cursor and "item", 30 end
+cursor = {}; takeOut.list.rows[1].scripts.OnReceiveDrag(); Same(alchemy[30], 100, "dropped on the list"); cursor = nil
+ns.Toggle(); takeOut.name.text = "old"; ns.RefreshTakeOut(); Same(takeOut.name.text, "old", "not drawn while closed")
+C_Timer.After = After
+
 -- An empty first start
 FarmScoutDB, MarketKeeper = nil, nil; ns = Load()
-for _, tab in ipairs({ "session", "spots", "route", "history" }) do ns.Open(tab) end
+for _, tab in ipairs({ "session", "spots", "route", "warbank", "history" }) do ns.Open(tab) end
 Same(ns.Money(1234567), "123 |cffffd35ag|r", "gold"); Same(ns.Money(1234), "12 |cffc7c7cfs|r 34 |cffeda55fc|r", "silver")
 
 -- What's new: nothing without notes. Otherwise not for someone new, once for everyone else,
 -- and again from the options
 local function News() return named.LimoUI_ReleaseNotes end
 Same(News(), nil, "no window without notes"); Same(FarmScoutDB.seenVersion, nil, "nothing seen without notes")
-Same(Page(), "2 3 6 6 1", "no button without notes")
+Same(Page(), "2 3 6 6 6 1", "no button without notes")
 FarmScoutDB.seenVersion = "v0.3.0"; ns = Load(); Same(News(), nil, "no window after an update without notes")
 notes = 'local RELEASES = { { version = "v9.0.0", { group = "new", id = "a", icon = "a" }, { group = "fixed", id = "b", icon = "b" } } }'
 FarmScoutDB = nil; ns = Load()
 Same(FarmScoutDB.seenVersion, "v9.0.0", "someone new has seen it"); Same(News(), nil, "no news for someone new")
 FarmScoutDB.seenVersion = "v0.3.0"; ns = Load()
 Same(News():IsShown(), true, "news after an update"); Same(#News().rows, 2, "all changes listed")
-Same(Page(), "2 3 6 6 1", "LimoUI has its own button for the notes")
+Same(Page(), "2 3 6 6 6 1", "LimoUI has its own button for the notes")
 ns.ToggleOptions(); local hasButton
 for _, frame in ipairs(frames) do hasButton = hasButton or frame.text == "Release notes" end
 Same(hasButton, true, "button for the notes in the own options"); ns.ToggleOptions()
@@ -564,7 +742,7 @@ ns.ToggleNews(); Same(News():IsShown(), false, "news closes")
 -- The notes that ship. Between releases the addon's version is ahead of theirs
 local testNotes = notes; notes = false
 FarmScoutDB = { seenVersion = "v0.4.0" }; ns = Load()
-Same(News():IsShown(), true, "the real notes show"); Same(#News().rows, 8, "all real notes listed")
+Same(News():IsShown(), true, "the real notes show"); Same(#News().rows, 11, "all real notes listed")
 local toc = io.open("FarmScout.toc"):read("*a")
 local function Number(version)
 	local major, minor, patch = version:match("(%d+)%.(%d+)%.(%d+)")
