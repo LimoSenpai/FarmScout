@@ -5,8 +5,8 @@ local UI = ns.UI
 local VIEW_WIDTH, VIEW_HEIGHT = 474, 316
 local WINDOW_WIDTH, WINDOW_HEIGHT = 860, 480
 local MAX_ZOOM, ZOOM_STEP = 6, 1.25
-local ROW_HEIGHT = 28
-local NO_ENEMIES = "No enemy areas here yet. They show where you got into two fights or more during a session. Fights that start when you gather don't count."
+local ROW_HEIGHT = 24
+local NO_ENEMIES = "No enemy areas here yet. They show where you got into two fights or more."
 local OTHER_ADDON = "Optional: with the addons GatherMate2 and GatherMate2_Data, you also get a route in zones where you haven't farmed."
 
 local tab = { label = "Route" }
@@ -260,11 +260,26 @@ end
 -- The tab
 -------------------------------------------------------------------------------
 
-local function AddRow(pane, index, label)
+-- Puts the rows below each other, without the hidden ones, and the note under them.
+local function PlaceRows()
+	local down = 34
+	for _, row in ipairs(tab.rows) do
+		if row:IsShown() then
+			row:ClearAllPoints()
+			row:SetPoint("TOPLEFT", 1, -down)
+			row:SetPoint("TOPRIGHT", -1, -down)
+			down = down + ROW_HEIGHT
+		end
+	end
+	tab.note:ClearAllPoints()
+	tab.note:SetPoint("TOPLEFT", 10, -down - 10)
+	tab.note:SetPoint("RIGHT", -10, 0)
+end
+
+local function AddRow(pane, index, label, explanation)
 	local row = CreateFrame("Frame", nil, pane)
-	row:SetPoint("TOPLEFT", 1, -34 - (index - 1) * ROW_HEIGHT)
-	row:SetPoint("TOPRIGHT", -1, -34 - (index - 1) * ROW_HEIGHT)
 	row:SetHeight(ROW_HEIGHT)
+	tab.rows[index] = row
 	local line = row:CreateTexture(nil, "BORDER")
 	line:SetColorTexture(1, 1, 1, 0.07)
 	line:SetPoint("BOTTOMLEFT")
@@ -273,17 +288,20 @@ local function AddRow(pane, index, label)
 	local name = UI.Text(row, "GameFontHighlight")
 	name:SetPoint("LEFT", 10, 0)
 	name:SetText(label)
+	if explanation then
+		UI.Tooltip(row, label, explanation)
+	end
 	return row
 end
 
-local function AddNumber(pane, index, label)
-	local number = UI.Text(AddRow(pane, index, label), "GameFontHighlight", "RIGHT")
+local function AddNumber(pane, index, label, explanation)
+	local number = UI.Text(AddRow(pane, index, label, explanation), "GameFontHighlight", "RIGHT")
 	number:SetPoint("RIGHT", -10, 0)
 	return number
 end
 
-local function AddSwitch(pane, index, label, key)
-	local row = AddRow(pane, index, label)
+local function AddSwitch(pane, index, label, key, explanation)
+	local row = AddRow(pane, index, label, explanation)
 	local switch = UI.Switch(row, { key = key })
 	switch:SetPoint("RIGHT", -10, 0)
 	return switch
@@ -352,22 +370,28 @@ function tab:Build(pane)
 	end)
 	self.back:SetPoint("RIGHT", self.next, "LEFT", -4, 0)
 
+	self.rows = {}
 	local kind = UI.Choice(AddRow(side, 1, "Route for"), ns.FindSetting("routeKind"), 120)
 	kind:SetPoint("RIGHT", -10, 0)
 	self.stops = AddNumber(side, 2, "Areas")
 	self.length = AddNumber(side, 3, "Length of the round")
-	self.visits = AddNumber(side, 4, "Times gathered there")
+	self.visits = AddNumber(side, 4, "You gathered on this route",
+		"How often you gathered in the areas that the route goes through. This changes when the route goes to other areas.")
+	self.allVisits = AddNumber(side, 5, "You gathered in this zone",
+		"How often you gathered anywhere in the zone, on the route or not. All of it counts when the route is chosen.")
+	self.known = AddNumber(side, 6, "Places from GatherMate2",
+		"Places where herbs or ore can be, from the addon GatherMate2_Data. The route is chosen from these and your own finds together.")
 	self.controls = {
 		kind,
-		AddSwitch(side, 5, "Show enemy areas", "routeEnemies"),
-		AddSwitch(side, 6, "Show all spots", "routeSpots"),
+		AddSwitch(side, 7, "Show enemy areas", "routeEnemies",
+			"Where you got into two fights or more during a session. Fights that start when you gather don't count."),
+		AddSwitch(side, 8, "Show all spots", "routeSpots"),
 	}
 	self.note = UI.Text(side)
-	self.note:SetPoint("TOPLEFT", 10, -34 - 6 * ROW_HEIGHT - 10)
-	self.note:SetPoint("RIGHT", -10, 0)
 	self.note:SetWordWrap(true)
 	self.note:SetSpacing(4)
 	self.note:SetTextColor(0.63, 0.63, 0.63)
+	PlaceRows()
 end
 
 function tab:GetWindowSize()
@@ -404,15 +428,17 @@ function tab:Paint()
 	local route = ns.GetRoute(mapID)
 	self.stops:SetText(route and #route.stops or 0)
 	self.length:SetText(route and BreakUpLargeNumbers(math.floor(route.length + 0.5)) .. " yards" or "–")
-	self.visits:SetText(route and route.visits or 0)
+	local total = ns.GetGatherTotals(mapID)
+	self.visits:SetText(BreakUpLargeNumbers(route and route.visits or 0))
+	self.allVisits:SetText(BreakUpLargeNumbers(total.visits))
+	self.known:SetText(BreakUpLargeNumbers(total.known))
+	self.rows[6]:SetShown(total.known > 0)
+	PlaceRows()
 	local notes = {}
 	if route then
 		table.insert(notes, "The route goes through your richest areas, not to exact spots. Bigger dots: more value for your time.")
 	else
 		table.insert(notes, "Your route shows after you gathered this in three areas of the zone.")
-	end
-	if route and route.hasKnown then
-		table.insert(notes, "It also counts places from GatherMate2_Data.")
 	end
 	if ns.GetSetting("routeEnemies") then
 		if next(ns.GetEnemyAreas(mapID)) then
@@ -421,9 +447,9 @@ function tab:Paint()
 			table.insert(notes, NO_ENEMIES)
 		end
 	end
-	table.insert(notes, "Turn the mouse wheel to zoom, and drag the map to move it.")
+	table.insert(notes, "Mouse wheel: zoom. Drag: move the map.")
 	if not ns.HasKnownPlaces() then
-		table.insert(notes, "\n" .. OTHER_ADDON)
+		table.insert(notes, OTHER_ADDON)
 	end
 	self.note:SetText(table.concat(notes, "\n"))
 end

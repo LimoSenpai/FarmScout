@@ -12,14 +12,14 @@ local SECONDS_PER_FIGHT = 20 -- So long in combat weighs as much as one more fig
 local FULL_HEAT = 10 -- The least it takes for the last color
 local HEAT = { { 1, 0.85, 0.1 }, { 1, 0.45, 0.05 }, { 1, 0.08, 0.08 } } -- Yellow, orange, red
 
-local routes = {} -- By zone, until something changes
+local routes, totals = {}, {} -- By zone, until something changes
 
 ns.OnChange(function()
-	routes = {}
+	routes, totals = {}, {}
 end)
 
 -- The round of the zone that a map belongs to: stops with x and y from 0 to 1, visits and strength, its length in
--- yards, the visits of all stops, and whether it has places from another addon. Nil while there are too few areas.
+-- yards, and the visits of all stops. Nil while there are too few areas.
 function ns.GetRoute(anyMap)
 	local mapID = ns.GetMainMap(anyMap)
 	if routes[mapID] ~= nil then
@@ -38,12 +38,25 @@ function ns.GetRoute(anyMap)
 	for i, place in ipairs(places) do
 		route.stops[i] = { x = place.x / width, y = place.y / height, visits = place.visits, strength = place.strength }
 		route.visits = route.visits + place.visits
-		route.hasKnown = route.hasKnown or place.known > 0
 		local after = places[i % #places + 1]
 		route.length = route.length + math.sqrt((after.x - place.x) ^ 2 + (after.y - place.y) ^ 2)
 	end
 	routes[mapID] = route
 	return route
+end
+
+-- What the route of a zone is chosen from, for the kind the player wants: how often they gathered
+-- in the whole zone, and the number of places known from another addon.
+function ns.GetGatherTotals(mapID)
+	local total = totals[mapID]
+	if not total then
+		total = { visits = 0, known = 0 }
+		totals[mapID] = total
+		for _, place in ipairs(ns.GetGatherPlaces(mapID, 1, 1, ns.GetSetting("routeKind"))) do
+			total.visits, total.known = total.visits + place.visits, total.known + place.known
+		end
+	end
+	return total
 end
 
 -- Where the player often fights in a zone: x and y from 0 to 1, and strength up to 1, which grows

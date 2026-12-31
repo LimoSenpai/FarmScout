@@ -161,11 +161,8 @@ local function JoinNear(areas)
 		end
 		if near then
 			near.visits, near.known = near.visits + area.visits, near.known + area.known
-		else
+		elseif #kept < MAX_STOPS then
 			table.insert(kept, area)
-			if #kept == MAX_STOPS then
-				break
-			end
 		end
 	end
 	return kept

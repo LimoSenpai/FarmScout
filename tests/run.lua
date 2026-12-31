@@ -405,7 +405,7 @@ FarmScoutDB.spots[8]["90:90"] = { x = 90, y = 90, visits = 9, kinds = { node = 9
 FarmScoutDB.combat[8] = { ["40:50"] = { x = 40, y = 50, count = 2, seconds = 20 }, ["41:51"] = { x = 41, y = 51, count = 2, seconds = 0 }, ["80:80"] = { x = 80, y = 80, count = 1, seconds = 5 } }
 ns.Changed()
 local route = ns.GetRoute(8)
-Same(#route.stops, 4, "stops"); Same(math.floor(route.length + 0.5), 4800, "length"); Same(route.visits, 10, "visits at the stops")
+Same(#route.stops, 4, "stops"); Same(math.floor(route.length + 0.5), 4800, "length"); Same(route.visits, 10, "visits at the stops"); Same(ns.GetGatherTotals(8).visits, 10, "gathered in the zone, without chests"); Same(ns.GetGatherTotals(8).known, 0, "nothing from elsewhere")
 Same(#ns.GetEnemyAreas(8), 1, "enemy areas"); Same(ns.GetEnemyAreas(8)[1].strength, 0.5, "fights and time")
 Same(table.concat({ ns.HeatColor(0) }, " "), "1 0.85 0.1", "yellow"); Same(table.concat({ ns.HeatColor(0.5) }, " "), "1 0.45 0.05", "orange"); Same(table.concat({ ns.HeatColor(1) }, " "), "1 0.08 0.08", "red")
  Same(math.floor(ns.GetEnemyAreas(8)[1].x * 100), 41, "middle of an area")
@@ -590,12 +590,18 @@ GatherMateData2MineDB = { [7] = { [5010501000] = 3 } }
 FarmScoutDB = nil; ns = Load()
 Same(ns.GetRoute(7), nil, "no data in a fight"); Same(dataLoads, 0, "not loaded in a fight")
 fighting = false; Fire("PLAYER_REGEN_ENABLED")
-Same(#ns.GetRoute(7).stops, 6, "known places"); Same(ns.GetRoute(7).visits, 0, "never gathered"); Same(ns.GetRoute(7).hasKnown, true, "from the data")
+Same(#ns.GetRoute(7).stops, 6, "known places"); Same(ns.GetGatherTotals(7).visits, 0, "never gathered"); Same(ns.GetGatherTotals(7).known, 6, "from the data")
 Same(dataLoads, 1, "loaded once"); Same(next(FarmScoutDB.spots), nil, "nothing saved")
 Same(#ns.GetKnownPlaces(7, "herb")[1], 5, "near ones are one"); Same(ns.GetKnownPlaces(7, "herb")[1][1].x > 0, true, "in percent")
 ns.SetSetting("routeKind", "herb"); Same(#ns.GetRoute(7).stops, 5, "only known herbs")
 ns.SetSetting("knownPlaces", false); Same(ns.GetRoute(7), nil, "turned off"); ns.SetSetting("knownPlaces", true)
 position = { 0.5, 0.5 }; ns.Open("route"); Same(ns.tabs.route.stops.text, "5", "tab where you never farmed"); ns.Toggle()
+-- Own finds stay and count the same with the data on or off
+FarmScoutDB.spots[7] = { ["10:10"] = { x = 10, y = 10, visits = 7, kinds = { node = 7 }, items = { [10] = 9 }, last = 1 } }; ns.Changed()
+ns.Open("route"); local own = ns.tabs.route
+Same(own.visits.text, "7", "own on the route"); Same(own.allVisits.text, "7", "own with the data"); Same(own.known.text, "5", "places from the data"); Same(own.rows[6]:IsShown(), true, "shows them")
+ns.SetSetting("knownPlaces", false); ns.Refresh(); Same(own.visits.text, "0", "no route without it"); Same(own.allVisits.text, "7", "own without it"); Same(own.rows[6]:IsShown(), false, "no places to show")
+ns.SetSetting("knownPlaces", true); ns.Toggle(); FarmScoutDB.spots[7] = nil; ns.Changed()
 local function Strength(places, seconds, x)
 	for _, stop in ipairs(ns.BuildRoute(places, function(at) return at < 500 and seconds or 0 end, seconds)) do
 		if (stop.x < 500) == (x < 500) then return stop.strength end
