@@ -4,7 +4,9 @@ local position, secret, fishing, lootGUID = { 0.4567, 0.1234 }, false, false, "G
 local vendor = { [10] = 50, [20] = 700, [30] = 50 }
 
 format, strmatch, strtrim = string.format, string.match, function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
-SlashCmdList, Enum = {}, { UIMapType = { Continent = 2, Zone = 3, Dungeon = 4, Micro = 5 }, ItemClass = { Weapon = 2, Armor = 4, Tradegoods = 7 } }
+SlashCmdList, Enum = {}, { UIMapType = { Continent = 2, Zone = 3, Dungeon = 4, Micro = 5 }, ItemClass = { Weapon = 2, Armor = 4, Tradegoods = 7 },
+	BankType = { Character = 0, Guild = 1, Account = 2 }, PlayerInteractionType = { Merchant = 5, Banker = 8, AccountBanker = 68 },
+	BagSlotFlags = { ClassEquipment = 2, ClassConsumables = 4, ClassProfessionGoods = 8, ClassJunk = 16, ClassQuestItems = 32, ClassReagents = 128 } }
 GetTime = function() return now end
 GetServerTime = function() return 1700000000 + now end
 UnitGUID = function() return "Player-1-A" end
@@ -534,10 +536,91 @@ local function Page()
 	for i, group in ipairs(LimoUIPages.FarmScout.groups) do counts[i] = #group.options end
 	return table.concat(counts, " ")
 end
-Same(Page(), "2 3 6 6 1", "options in LimoUI")
+Same(Page(), "2 3 6 6 5 1", "options in LimoUI")
 local points = button.points
 button:SetParent(UIParent); ns.SetSetting("minimapButton", true)
 Same(button.points, points, "left alone while the HUD has the minimap")
+
+-- The warband bank: bags and tabs hold { id, count }, and a move takes two turns of the timer
+local slots, cursor, canUse, moves = {}, nil, true, {}
+local function Slot(bag, slot) return slots[bag] and slots[bag][slot] end
+bit = {
+	bor = function(...) local sum = 0; for _, n in ipairs({ ... }) do sum = sum + n end return sum end,
+	band = function(a, b) local sum, at = 0, 1; while at <= a and at <= b do if math.floor(a / at) % 2 == 1 and math.floor(b / at) % 2 == 1 then sum = sum + at end at = at * 2 end return sum end,
+}
+ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot } end }
+C_Item.GetItemMaxStackSizeByID = function() return 100 end
+C_Item.CanBeRefunded = function(at) return Slot(at.bag, at.slot).refund == true end
+GetCursorInfo = function() return cursor and "item" end
+ClearCursor = function() cursor = nil end
+C_Container = {
+	GetContainerNumSlots = function(bag) return (bag == 0 or bag >= 12) and 3 or 0 end,
+	GetContainerItemInfo = function(bag, slot)
+		local at = Slot(bag, slot)
+		return at and { itemID = at[1], stackCount = at[2], isLocked = at.locked }
+	end,
+	SplitContainerItem = function(bag, slot, count) cursor = { bag, slot, count } end,
+	PickupContainerItem = function(bag, slot)
+		if not cursor then cursor = { bag, slot, Slot(bag, slot)[2] } return end
+		local from = Slot(cursor[1], cursor[2])
+		assert(not from.locked, "moved while busy")
+		from.locked = true
+		moves[#moves + 1] = { from = cursor, to = { bag, slot }, turns = 2 }
+		cursor = nil
+	end,
+}
+C_Bank = {
+	CanUseBank = function() return canUse end,
+	IsItemAllowedInBankType = function(_, at) return not Slot(at.bag, at.slot).bound end,
+	FetchPurchasedBankTabData = function() return { { ID = 12, depositFlags = 2 }, { ID = 13, depositFlags = 128 } } end,
+}
+local After = C_Timer.After
+C_Timer.After = function(_, f)
+	for i = #moves, 1, -1 do
+		local move = moves[i]
+		move.turns = move.turns - 1
+		if move.turns == 0 then
+			local from, to = Slot(move.from[1], move.from[2]), Slot(unpack(move.to))
+			if to then to[2] = to[2] + move.from[3] else slots[move.to[1]][move.to[2]] = { from[1], move.from[3] } end
+			assert(Slot(unpack(move.to))[1] == from[1] and Slot(unpack(move.to))[2] <= 100, "bad place")
+			from[2], from.locked = from[2] - move.from[3], nil
+			if from[2] == 0 then slots[move.from[1]][move.from[2]] = nil end
+			table.remove(moves, i)
+		end
+	end
+	f()
+end
+local function Bank(bags, first, second)
+	slots = { [0] = bags, [12] = first or {}, [13] = second or {} }; printed = {}
+	Fire("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", 8); Fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 8)
+	local text = {}
+	for _, bag in ipairs({ 0, 12, 13 }) do
+		for slot = 1, 3 do local at = Slot(bag, slot); text[#text + 1] = at and at[1] .. "x" .. at[2] or "-" end
+	end
+	return table.concat(text, " ")
+end
+local herb = "Ihr erhaltet Beute: " .. Link(10) .. "x"
+FarmScoutDB = nil; ns = Load(true)
+Same(Bank({ { 10, 50 } }), "10x50 - - - - - - - -", "nothing is stored by default")
+ns.SetSetting("warbankStore", true)
+Same(Bank({ { 10, 50 } }), "10x50 - - - - - - - -", "not looted")
+Fire("CHAT_MSG_LOOT", herb .. "30."); Fire("CHAT_MSG_LOOT", "Ihr erhaltet Beute: " .. Link(40) .. "x5.")
+Same(Bank({ { 10, 50 }, { 40, 5 } }), "10x20 40x5 - - - - 10x30 - -", "only what was looted, into the tab for reagents")
+Same(#printed, 1, "one chat line"); Same(printed[1]:find("Stored in the warband bank: 30 ", 1, true) ~= nil, true, "chat line")
+Same(Bank({ { 10, 20 } }), "10x20 - - - - - - - -", "stored only once")
+Fire("CHAT_MSG_LOOT", herb .. "30."); Bank({}); Same(Bank({ { 10, 30 } }), "10x30 - - - - - - - -", "looted ones were sold")
+ns.SetSetting("warbankSource", "bags"); ns.SetSetting("warbankKeep", 20); ns.SetSetting("warbankChat", false)
+Same(Bank({ { 10, 60 }, { 10, 100 }, { 30, 15 } }, { { 10, 90 } }), "- 10x20 30x15 10x100 - - 10x100 10x30 -", "fills stacks, keeps some")
+Same(#printed, 0, "no chat line")
+ns.SetSetting("warbankKeep", 0); ns.SetSetting("warbankKind", "ore")
+Same(Bank({ { 10, 60 }, { 30, 15 }, { 30, 9, bound = true } }), "10x60 - 30x9 - - - 30x15 - -", "only ore, nothing bound")
+Same(Bank({ { 30, 9, refund = true } }), "30x9 - - - - - - - -", "keeps what can be refunded")
+local full = { { 1, 1 }, { 1, 1 }, { 1, 1 } }
+Same(Bank({ { 30, 15 } }, full, { { 1, 1 }, { 30, 95 }, { 1, 1 } }), "30x10 - - 1x1 1x1 1x1 1x1 30x100 1x1", "full bank")
+Same(printed[1]:find("no room", 1, true) ~= nil, true, "says that it is full")
+canUse = false; Same(Bank({ { 30, 15 } }), "30x15 - - - - - - - -", "bank not available"); canUse = true
+cursor = { 0, 1, 1 }; Same(Bank({ { 30, 15 } }), "30x15 - - - - - - - -", "the player holds something"); cursor = nil
+C_Timer.After = After
 
 -- An empty first start
 FarmScoutDB, MarketKeeper = nil, nil; ns = Load()
@@ -548,14 +631,14 @@ Same(ns.Money(1234567), "123 |cffffd35ag|r", "gold"); Same(ns.Money(1234), "12 |
 -- and again from the options
 local function News() return named.LimoUI_ReleaseNotes end
 Same(News(), nil, "no window without notes"); Same(FarmScoutDB.seenVersion, nil, "nothing seen without notes")
-Same(Page(), "2 3 6 6 1", "no button without notes")
+Same(Page(), "2 3 6 6 5 1", "no button without notes")
 FarmScoutDB.seenVersion = "v0.3.0"; ns = Load(); Same(News(), nil, "no window after an update without notes")
 notes = 'local RELEASES = { { version = "v9.0.0", { group = "new", id = "a", icon = "a" }, { group = "fixed", id = "b", icon = "b" } } }'
 FarmScoutDB = nil; ns = Load()
 Same(FarmScoutDB.seenVersion, "v9.0.0", "someone new has seen it"); Same(News(), nil, "no news for someone new")
 FarmScoutDB.seenVersion = "v0.3.0"; ns = Load()
 Same(News():IsShown(), true, "news after an update"); Same(#News().rows, 2, "all changes listed")
-Same(Page(), "2 3 6 6 1", "LimoUI has its own button for the notes")
+Same(Page(), "2 3 6 6 5 1", "LimoUI has its own button for the notes")
 ns.ToggleOptions(); local hasButton
 for _, frame in ipairs(frames) do hasButton = hasButton or frame.text == "Release notes" end
 Same(hasButton, true, "button for the notes in the own options"); ns.ToggleOptions()

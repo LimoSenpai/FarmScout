@@ -128,6 +128,7 @@ local function OnLoot(text)
 	end
 	RecordSpot(itemID, count, isGear and link or nil)
 	ns.AddItem(key, itemID, link, count)
+	ns.AddLooted(itemID, count)
 end
 
 local eventFrame = CreateFrame("Frame")

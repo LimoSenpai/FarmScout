@@ -34,6 +34,17 @@ The Route tab has a button **Share my spots**. An addon can't send anything itse
 
 It holds where you gathered, which herb or ore, and how often. It doesn't hold your name, realm, times, gold, or anything from GatherMate2. After you click "I sent them", the next link holds only new places. Your own finds, route and best spots stay as they are. If sending didn't work, "Share all again" makes a link with everything. The places are meant for a map that comes with a later version of FarmScout.
 
+## Warband bank
+
+FarmScout can put what you gathered into the warband bank when you open a bank. This is off until you turn on "Store gathered items" in the options. There you also choose:
+
+- what to store: herbs and ore, only one of them, or all materials (also cloth, leather, meat, fish and elements).
+- how much of it: only what this character looted since it was last stored, or everything of that kind in the bags.
+- how many of each item always stay in your bags.
+- whether a chat line lists what was stored.
+
+It fills up stacks that are already in the bank first. After that it uses empty slots, in tabs that you set to reagents before others. Items that can still be refunded stay in your bags. Loot that the game hides from addons, as it can in instances, doesn't count as looted.
+
 ## Map HUD
 
 The map HUD is the game's own minimap, moved around your character while the HUD is open and put back when you close it. So the normal minimap and its buttons are gone meanwhile. Herbs and ore show up if you track them, with the game's own icons.

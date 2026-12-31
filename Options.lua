@@ -97,7 +97,7 @@ local function CreateChoice(parent, setting, width)
 		local value = ns.GetSetting(setting.key)
 		button:SetText(setting.names and setting.names[value] or value)
 	end
-	button = UI.Button(parent, "", width or setting.names and 90 or 60, function()
+	button = UI.Button(parent, "", width or setting.names and 104 or 60, function()
 		local index = 0
 		for i, value in ipairs(setting.choices) do
 			if value == ns.GetSetting(setting.key) then

@@ -3,7 +3,7 @@
 ## IconTexture: Interface\AddOns\FarmScout\icon.tga
 ## Notes: Tracks what you farm: loot, value and gold per hour for each session.
 ## Author: LimoSenpai
-## Version: 1.3.0
+## Version: 1.4.0
 ## Category: LimoUI Suit
 ## Category-enUS: LimoUI Suit
 ## X-Curse-Project-ID: 1919104
@@ -21,6 +21,7 @@ Prices.lua
 Knowledge.lua
 Session.lua
 Loot.lua
+Warbank.lua
 Areas.lua
 Fights.lua
 Skin.lua
