@@ -1,10 +1,10 @@
 -- Runs the addon against a small stand-in for the game. Not loaded by the game.
 local now, frames, printed = 1000, {}, {}
 local position, secret, fishing, lootGUID = { 0.4567, 0.1234 }, false, false, "GameObject-0-1-2-3-4-5"
-local vendor = { [10] = 50, [20] = 700 }
+local vendor = { [10] = 50, [20] = 700, [30] = 50 }
 
 format, strmatch, strtrim = string.format, string.match, function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
-SlashCmdList, Enum = {}, { ItemClass = { Weapon = 2, Armor = 4 } }
+SlashCmdList, Enum = {}, { ItemClass = { Weapon = 2, Armor = 4, Tradegoods = 7 } }
 GetTime = function() return now end
 GetServerTime = function() return 1700000000 + now end
 UnitGUID = function() return "Player-1-A" end
@@ -38,8 +38,10 @@ GetPlayerFacing = function() return 1 end
 securecallfunction = function(f, ...) return f(...) end
 C_Item = {
 	GetItemInfoInstant = function(link)
+		link = tostring(link):gsub("^%d+$", "item:%0")
 		local id = tonumber(link:match("item:(%d+)"))
-		if id then return id, "", "", "", 1, id == 20 and 4 or 7 end
+		-- 10 is a herb, 30 is ore, 40 is neither, such as from a chest
+		if id then return id, "", "", "", 1, id == 20 and 4 or 7, id == 10 and 9 or id == 30 and 7 or 0 end
 	end,
 	GetItemIconByID = function() return 1 end,
 	GetItemInfo = function(link)
@@ -235,6 +237,9 @@ Same(s.items[1].count, 4, "count"); Same(s.money, 12340506, "money"); Same(s.val
 Same(changes, 4, "change calls")
 local spot = ns.GetSpots(7)["45:12"]
 Same(spot.visits, 1, "one visit"); Same(spot.kinds.node, 1, "node"); Same(spot.items[10], 4, "spot items")
+local gathers = FarmScoutDB.gathers[7]
+Same(#gathers, 1, "one gather"); Same(gathers[1].kind, "herb", "gathered kind"); Same(gathers[1].time, 1700001000, "gather time")
+Same(gathers[1].x, 456, "gather x"); Same(gathers[1].shard, 3, "shard"); Same(gathers[1].node, 4, "sort of node")
 
 -- A second node on the same spot, then fishing without a position, then hidden chat
 Fire("LOOT_READY"); Fire("CHAT_MSG_LOOT", "You receive loot: " .. Link(20, "a") .. "."); Fire("LOOT_CLOSED")
@@ -248,7 +253,7 @@ Same(ns.GetSession().items[3].count, 5, "hidden chat is skipped")
 position, fishing = { 0.1, 0.1 }, true
 now = now + 60
 Fire("LOOT_READY"); Fire("CHAT_MSG_LOOT", "You receive loot: " .. Link(10) .. "."); Fire("LOOT_CLOSED"); fishing = false
-Same(ns.GetSpots(7)["10:10"].kinds.fishing, 1, "fishing")
+Same(ns.GetSpots(7)["10:10"].kinds.fishing, 1, "fishing"); Same(#gathers, 1, "gear and fish are no gathers")
 
 -- A relog keeps the session, and the time in between doesn't count
 Fire("PLAYER_LOGOUT"); now = 5; ns = Load(true); now = now + 1740
@@ -365,8 +370,9 @@ local function Shown(list, file)
 end
 FarmScoutDB.spots[8] = {}
 for i, place in ipairs({ { 20, 20 }, { 60, 20 }, { 60, 80 }, { 20, 80 } }) do
-	FarmScoutDB.spots[8][place[1] .. ":" .. place[2]] = { x = place[1], y = place[2], visits = i, kinds = { node = i }, items = {}, last = 1 }
+	FarmScoutDB.spots[8][place[1] .. ":" .. place[2]] = { x = place[1], y = place[2], visits = i, kinds = { node = i }, items = { [i == 1 and 30 or 10] = 1 }, last = 1 }
 end
+FarmScoutDB.spots[8]["90:90"] = { x = 90, y = 90, visits = 9, kinds = { node = 9 }, items = { [40] = 9 }, last = 1 } -- Chests
 FarmScoutDB.combat[8] = { ["40:50"] = { x = 40, y = 50, count = 2, seconds = 20 }, ["41:51"] = { x = 41, y = 51, count = 2, seconds = 0 }, ["80:80"] = { x = 80, y = 80, count = 1, seconds = 5 } }
 ns.Changed()
 local route = ns.GetRoute(8)
@@ -377,9 +383,12 @@ Same(table.concat({ ns.HeatColor(0) }, " "), "1 0.85 0.1", "yellow"); Same(table
 slash("route"); local tab = ns.tabs.route
 Same(window.panel:IsShown(), false, "no side panel"); Same(tab.title.text, "Map 7", "starts where you are")
 tab.next.scripts.OnClick(); Same(tab.title.text, "Map 8", "next zone")
+local function Pick() tab.controls[1].scripts.OnClick(tab.controls[1]); ns.Refresh() end
+Pick(); Same(ns.GetSetting("routeKind"), "herb", "herbs only"); Same(tab.stops.text, "3", "without ore")
+Pick(); Same(tab.stops.text, "0", "too little ore"); Pick()
 Same(tab.stops.text, "4", "stops shown"); Same(tab.length.text, "4800 yards", "length shown")
 Same(Shown(textures, "glow.png"), 1, "red area"); Same(Shown(textures, "switch-knob") >= 8, true, "dots"); Same(Shown(lines) > 20, true, "dashes")
-tab.switches[1].scripts.OnClick(tab.switches[1]); ns.Refresh(); Same(Shown(textures, "glow.png"), 0, "enemy areas off")
+tab.controls[2].scripts.OnClick(tab.controls[2]); ns.Refresh(); Same(Shown(textures, "glow.png"), 0, "enemy areas off")
 ns.SetSetting("routeEnemies", true); ns.SetSetting("routeSpots", true); ns.SetSetting("routeSpots", false)
 -- Zooming keeps the place under the cursor, and the window grows and shrinks
 Same(Shown(textures, "arrow.png") > 0, true, "direction")
@@ -406,6 +415,7 @@ local menu, choices = {}, {}
 function menu:CreateTitle() end
 function menu:CreateDivider() end
 function menu:CreateButton() end
+function menu:CreateRadio(label, isOn, pick) choices[label] = { isOn, pick } end
 function menu:CreateCheckbox(label, isOn, toggle) choices[label] = { isOn, toggle } end
 MenuUtil = { CreateContextMenu = function(owner, build) build(owner, menu) end }
 local function Look() watcher.scripts.OnUpdate(watcher, 0.1) end
@@ -414,6 +424,8 @@ local pin
 for _, frame in ipairs(frames) do if frame.tile then pin = frame end end
 pin.scripts.OnEnter(pin); pin.scripts.OnClick(pin)
 Same(choices["Show route"][1](), true, "ticked"); choices["Show route"][2](); Same(ns.GetSetting("worldMapRoute"), false, "menu"); Look(); Same(Shown(lines), 0, "world map route off")
+choices["Ore"][2](); Same(ns.GetSetting("routeKind"), "ore", "ore in the menu"); Same(choices["Herbs"][1](), false, "not herbs")
+choices["Herbs and ore"][2]()
 ns.SetSetting("worldMapRoute", true); canvas.scale = 2; Look(); Same(Shown(lines) > 20, true, "zoomed in")
 local view
 for _, frame in ipairs(frames) do if frame.parent == canvas then view = frame end end
@@ -467,7 +479,10 @@ FarmScoutDB = nil; ns = Load()
 Same(FarmScoutDB.seenVersion, "v9.0.0", "someone new has seen it"); Same(News(), nil, "no news for someone new")
 FarmScoutDB.seenVersion = "v0.3.0"; ns = Load()
 Same(News():IsShown(), true, "news after an update"); Same(#News().rows, 2, "all changes listed")
-Same(Page(), "2 2 5 8 2", "button for the notes")
+Same(Page(), "2 2 5 8 1", "LimoUI has its own button for the notes")
+ns.ToggleOptions(); local hasButton
+for _, frame in ipairs(frames) do hasButton = hasButton or frame.text == "Release notes" end
+Same(hasButton, true, "button for the notes in the own options"); ns.ToggleOptions()
 News():Hide(); ns.ToggleNews(); Same(News():IsShown(), true, "news from the options")
 ns.ToggleNews(); Same(News():IsShown(), false, "news closes")
 -- The notes that ship. Between releases the addon's version is ahead of theirs
@@ -494,23 +509,45 @@ Same(ns.IsSkinned(), true, "skinned"); Same(calls > 20, true, "painted")
 ns.ToggleOptions(); ns.Open("history"); ns.ToggleNews()
 EllesmereUI = nil
 
--- The route: near places count as one, legs don't cross, and it needs three places
-local function Spots(...)
-	local spots = {}
-	for i, place in ipairs({ ... }) do spots[i] = { x = place[1], y = place[2], kinds = { node = 1 } } end
-	return spots
+-- The route: near places count as one area, legs don't cross, and it needs three areas
+local function Places(...)
+	local places = {}
+	for i, place in ipairs({ ... }) do places[i] = { x = place[1], y = place[2], value = place[3] or 100, visits = 1 } end
+	return places
 end
+local function NoTime() return 0 end
 FarmScoutDB = nil; ns = Load()
-Same(ns.BuildRoute(Spots({ 10, 10 }, { 11, 10 }, { 50, 50 }), 1000, 800), nil, "two places")
-local loop = ns.BuildRoute(Spots({ 10, 10 }, { 90, 90 }, { 90, 10 }, { 10, 90 }), 1000, 1000)
+Same(ns.BuildRoute(Places({ 100, 100 }, { 190, 100 }, { 500, 500 }), NoTime), nil, "two areas")
+Same(ns.BuildRoute({}, NoTime), nil, "no places")
+local loop = ns.BuildRoute(Places({ 100, 100 }, { 900, 900 }, { 900, 100 }, { 100, 900 }), NoTime)
 local around = 0
 for i, stop in ipairs(loop) do
 	local after = loop[i % 4 + 1]
 	around = around + math.sqrt((stop.x - after.x) ^ 2 + (stop.y - after.y) ^ 2)
 end
 Same(math.floor(around + 0.5), 3200, "no crossing")
-local killed = Spots({ 1, 1 }, { 20, 1 }, { 40, 1 }); killed[1].kinds = { creature = 3 }
-Same(ns.BuildRoute(killed, 1000, 800), nil, "only herbs and ore")
+
+-- Poor areas are left out, but never below three. Time counts against an area.
+local four = Places({ 100, 100, 100 }, { 900, 900, 100 }, { 900, 100, 100 }, { 100, 900, 10 })
+Same(#ns.BuildRoute(four, NoTime), 3, "poor area")
+Same(#ns.BuildRoute(Places({ 100, 100, 100 }, { 900, 900, 100 }, { 900, 100, 1 }), NoTime), 3, "three stay")
+local slow = ns.BuildRoute(Places({ 100, 100 }, { 900, 900 }, { 900, 100 }, { 100, 900 }), function(x) return x < 500 and 180 or 0 end)
+for _, stop in ipairs(slow) do Same(stop.strength, stop.x < 500 and 0.5 or 1, "time in an area") end
+local joined = ns.BuildRoute(Places({ 100, 100, 300 }, { 180, 100, 100 }, { 900, 900 }, { 900, 100 }), NoTime)
+for _, stop in ipairs(joined) do if stop.x < 500 then Same(stop.x, 120, "middle by value"); Same(stop.visits, 2, "visits of an area") end end
+local many = {}
+for i = 0, 1599 do many[i + 1] = { x = i % 40 * 120, y = math.floor(i / 40) * 120, value = i + 1000, visits = 1 } end
+local started = os.clock(); Same(#ns.BuildRoute(many, NoTime), 20, "limit"); assert(os.clock() - started < 0.2, "too slow")
+
+-- A price that arrives late updates the route once
+FarmScoutDB.spots[7] = { ["1:1"] = { x = 1, y = 1, kinds = { node = 1 }, items = { [30] = 2 } } }
+local updates = 0; ns.OnChange(function() updates = updates + 1 end)
+local after, runNow = nil, C_Timer.After; C_Timer.After = function(_, f) after = f end; vendor[30] = nil
+Same(ns.GetGatherPlaces(7, 1000, 1000, "ore")[1].value, 2, "no price yet")
+vendor[30] = 60
+Fire("GET_ITEM_INFO_RECEIVED", 30, true); after(); after = nil; Same(updates, 1, "price arrived")
+Same(ns.GetGatherPlaces(7, 1000, 1000, "ore")[1].value, 120, "with the price")
+Fire("GET_ITEM_INFO_RECEIVED", 30, true); Same(after, nil, "asked once"); C_Timer.After = runNow
 
 -- The dashes: 100 yards north is up, or to the right while facing west
 local north = { { x = 500, y = 300 }, { x = 500, y = 290 }, { x = 500, y = 295 } }

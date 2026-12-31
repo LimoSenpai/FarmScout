@@ -49,6 +49,13 @@ function ns.CountAreaTime()
 	end
 end
 
+-- How long the player was in the square around a place. x and y go from 0 to 1.
+function ns.GetAreaSeconds(mapID, x, y)
+	local areas = ns.db.areas[mapID]
+	local area = areas and areas[KeyOf(x, y)]
+	return area and area.seconds or 0
+end
+
 function ns.AddAreaMoney(copper)
 	if not ns.IsCounting() then
 		return

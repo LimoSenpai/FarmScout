@@ -6,6 +6,7 @@ local kind = "other"
 local windowOpen = false
 local isNewVisit = true
 local closedAt = 0
+local openedNode -- When a herb, ore or chest was opened and what the game calls it, until it is saved
 
 -- In some instances the game hides chat from addons. Such text can't be read.
 local function IsSecret(value)
@@ -84,15 +85,27 @@ function ns.GetPosition()
 	return mapID, x, y
 end
 
+-- The ID of a node says which copy of the zone it is in and what sort of node it is.
+local function RecordGather(mapID, x, y, itemID)
+	local gathered = openedNode and itemID and ns.GetGatherKind(itemID)
+	if gathered then
+		local shard, node = openedNode.guid:match("^%a+%-%d+%-%d+%-%d+%-(%d+)%-(%d+)%-")
+		ns.AddGather(mapID, x, y, gathered, openedNode.time, tonumber(node), tonumber(shard))
+		openedNode = nil
+	end
+end
+
 local function RecordSpot(itemID, count)
 	-- Messages may arrive a moment after the window has closed.
 	if not windowOpen and GetTime() - closedAt > 3 then
 		kind = "other"
 		isNewVisit = true
+		openedNode = nil
 	end
 	local mapID, x, y = ns.GetPosition()
 	if x then
 		ns.AddSpot(mapID, x, y, kind, itemID, count, isNewVisit)
+		RecordGather(mapID, x, y, itemID)
 	end
 	isNewVisit = false
 end
@@ -124,7 +137,9 @@ eventFrame:SetScript("OnEvent", function(_, event, text)
 			windowOpen = true
 			isNewVisit = true
 			kind = ReadSource()
+			openedNode = nil
 			if kind == "node" then
+				openedNode = { time = GetServerTime(), guid = GetLootSourceInfo(1) }
 				ns.OnGather()
 			end
 		end

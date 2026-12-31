@@ -31,6 +31,16 @@ local function OpenMenu(owner)
 			end)
 		end
 		menu:CreateDivider()
+		menu:CreateTitle("Route for")
+		local kinds = ns.FindSetting("routeKind")
+		for _, kind in ipairs(kinds.choices) do
+			menu:CreateRadio(kinds.names[kind], function()
+				return ns.GetSetting("routeKind") == kind
+			end, function()
+				ns.SetSetting("routeKind", kind)
+			end)
+		end
+		menu:CreateDivider()
 		menu:CreateButton("Open the Route tab", function()
 			ns.Open("route")
 		end)
@@ -43,9 +53,9 @@ local function ShowTooltip(self)
 	GameTooltip:SetText("FarmScout", 1, 1, 1)
 	local route = drawnMap and ns.GetRoute(drawnMap)
 	if route then
-		GameTooltip:AddLine(("Your route here has %d stops."):format(#route.stops), 1, 1, 1)
+		GameTooltip:AddLine(("Your route here goes through %d areas."):format(#route.stops), 1, 1, 1)
 	else
-		GameTooltip:AddLine("There is no route here yet. It needs three places in a zone where you gathered.", 1, 1, 1, true)
+		GameTooltip:AddLine("There is no route here yet. It needs three areas in a zone where you gathered.", 1, 1, 1, true)
 	end
 	GameTooltip:AddLine("Click: choose what the map shows")
 	GameTooltip:Show()

@@ -59,7 +59,7 @@ local function UpdateRoute(mapID)
 	isRouteOld = false
 	mapWidth, mapHeight = C_Map.GetMapWorldSize(mapID)
 	if mapWidth and mapWidth > 0 and mapHeight > 0 then
-		route = ns.BuildRoute(ns.GetSpots(mapID), mapWidth, mapHeight)
+		route = ns.BuildMapRoute(mapID, mapWidth, mapHeight)
 	else
 		route = nil
 	end

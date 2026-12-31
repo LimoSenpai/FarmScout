@@ -173,12 +173,27 @@ ns.settings = {
 			return not (EllesmereUI and EllesmereUI.RegisterSkin)
 		end,
 	},
-	-- These have their switches where the route is shown.
+	-- These have their controls where the route is shown.
+	{
+		key = "routeKind",
+		default = "both",
+		choices = { "both", "herb", "ore" },
+		names = { both = "Herbs and ore", herb = "Herbs", ore = "Ore" },
+		isHidden = Hidden,
+	},
 	{ key = "worldMapRoute", default = true, isHidden = Hidden },
 	{ key = "routeEnemies", default = true, isHidden = Hidden },
 	{ key = "worldMapSpots", default = false, isHidden = Hidden },
 	{ key = "routeSpots", default = false, isHidden = Hidden },
 }
+
+function ns.FindSetting(key)
+	for _, setting in ipairs(ns.settings) do
+		if setting.key == key then
+			return setting
+		end
+	end
+end
 
 function ns.GetSetting(key)
 	return ns.db.settings[key]
@@ -186,10 +201,9 @@ end
 
 function ns.SetSetting(key, value)
 	ns.db.settings[key] = value
-	for _, setting in ipairs(ns.settings) do
-		if setting.key == key and setting.apply then
-			setting.apply()
-		end
+	local setting = ns.FindSetting(key)
+	if setting and setting.apply then
+		setting.apply()
 	end
 	ns.Changed()
 end

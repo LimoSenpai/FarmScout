@@ -19,6 +19,10 @@ For the best spots, each map is divided into areas of 20% of its width and heigh
 
 The Route tab and the world map color the areas where you fight during a session. They go from yellow over orange to red, the more fights you have there and the longer you are in combat. A fight that starts at the moment you gather doesn't count, as herbs and ore can spawn enemies.
 
+The route goes through up to 20 areas where herbs and ore were worth most for the time you spent there, because a picked node often seems to come back at another spot nearby. An area is about 200 yards wide. Chests don't count. On the Route tab, or in the menu beside the world map, you choose whether it is for herbs, ore or both.
+
+FarmScout also saves when and where you gathered each herb or ore during a session, at most 2000 per map. This stays on your computer and is meant for finding out how soon nodes come back. Nothing shows it yet.
+
 ## Map HUD
 
 The map HUD is the game's own minimap, moved around your character while the HUD is open and put back when you close it. So the normal minimap and its buttons are gone meanwhile. Herbs and ore show up if you track them, with the game's own icons.
@@ -27,7 +31,7 @@ Close it with the X on the strip with the numbers. Click that strip to open the 
 
 The white line is your trail while the HUD is open. The thin rings are at 50, 100 and 200 yards. The colored ring is about where herbs and ore show up; that distance differs per zone. In the options you can turn each ring on or off and change its distance, and also set the size of the icons and how clearly the terrain shows.
 
-The dashed route, with arrows for the direction, goes round the places where you gathered with FarmScout, once there are three on a map. The HUD doesn't open in instances, and it closes when you enter one. It can't be open together with FarmHud.
+The dashed route, with arrows for the direction, goes through your richest areas, once there are three on a map. The HUD doesn't open in instances, and it closes when you enter one. It can't be open together with FarmHud.
 
 ## Tests
 

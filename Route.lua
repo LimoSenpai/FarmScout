@@ -1,11 +1,16 @@
--- The route between the places where you gathered: which ones, in what order,
+-- The route through the areas where gathering paid off most: which ones, in what order,
 -- and where its dashes are on a map that is centered on the player. The same for
 -- the trail behind the player.
 local _, ns = ...
 
-local MAX_STOPS = 60 -- The most visited places of a map
+-- A picked herb or ore often seems to come back at another spot nearby. So the route goes
+-- through areas and not to single spots. Nodes show on the minimap from about 90 yards or
+-- more, so from the middle of an area you see nearly all of it.
+local AREA_RADIUS = 100 -- In yards
+local MAX_STOPS = 20
 local MIN_STOPS = 3 -- Fewer don't make a round
-local SAME_PLACE = 1.5 -- In percent of the map. You rarely stand on the same spot twice
+local MIN_SHARE = 0.25 -- Areas worth less than this part of the middle one are left out
+local EXTRA_SECONDS = 180 -- Added to the time in an area, so that one lucky find says little
 local BEGINNINGS = 3 -- More of them find a slightly shorter round, but take longer
 local DASH, GAP = 8, 7
 local MAX_DASHES = 250
@@ -13,45 +18,126 @@ local ARROW_ROOM = 24 -- Shorter legs have no space for an arrow
 local ARROW_EVERY = 120 -- On long legs
 local ARROW_EDGE = 8 -- An arrow doesn't stick out of the map
 
--- Places closer together than SAME_PLACE count as one. Returns them in yards.
-local function PickStops(spots, width, height)
-	local places = {}
-	for _, spot in pairs(spots) do
-		if (spot.kinds.node or 0) > 0 then
-			table.insert(places, spot)
-		end
-	end
-	table.sort(places, function(a, b)
-		if a.kinds.node ~= b.kinds.node then
-			return a.kinds.node > b.kinds.node
-		elseif a.x ~= b.x then
-			return a.x < b.x
-		end
-		return a.y < b.y
-	end)
+local waiting = {} -- True for items the game is still loading, false once it has answered
+local isUpdating = false
 
-	local stops, picked = {}, {}
-	for _, spot in ipairs(places) do
-		local isNew = true
-		for _, other in ipairs(picked) do
-			if (spot.x - other.x) ^ 2 + (spot.y - other.y) ^ 2 < SAME_PLACE ^ 2 then
-				isNew = false
-				break
+-- "herb", "ore" or nil. Chests are nodes to the game too, but have neither.
+function ns.GetGatherKind(itemID)
+	local _, _, _, _, _, class, subclass = C_Item.GetItemInfoInstant(itemID)
+	if class == Enum.ItemClass.Tradegoods then
+		return subclass == 9 and "herb" or subclass == 7 and "ore" or nil
+	end
+end
+
+-- Where herbs or ore were gathered on a map: x and y in yards from its top left corner,
+-- the number of visits and the value of the herbs and ore. wanted is "herb", "ore" or "both".
+function ns.GetGatherPlaces(mapID, width, height, wanted)
+	local places = {}
+	for _, spot in pairs(ns.GetSpots(mapID)) do
+		if (spot.kinds.node or 0) > 0 then
+			local value = 0
+			for itemID, count in pairs(spot.items) do
+				local kind = ns.GetGatherKind(itemID)
+				if kind and (wanted == "both" or wanted == kind) then
+					local price = ns.GetPrice(itemID, itemID)
+					if not price and waiting[itemID] == nil then
+						waiting[itemID] = true
+					end
+					-- Something without a price still counts a little
+					value = value + math.max(price or 0, 1) * count
+				end
 			end
-		end
-		if isNew then
-			table.insert(picked, spot)
-			-- A spot is a square of 1%, so its middle is half a percent further.
-			table.insert(stops, {
-				x = (spot.x + 0.5) / 100 * width,
-				y = (spot.y + 0.5) / 100 * height,
-			})
-			if #stops == MAX_STOPS then
-				break
+			if value > 0 then
+				table.insert(places, {
+					-- A spot is a square of 1%, so its middle is half a percent further.
+					x = (spot.x + 0.5) / 100 * width,
+					y = (spot.y + 0.5) / 100 * height,
+					visits = spot.kinds.node,
+					value = value,
+				})
 			end
 		end
 	end
-	return stops
+	return places
+end
+
+local function Richer(a, b)
+	if a.score ~= b.score then
+		return a.score > b.score
+	elseif a.x ~= b.x then
+		return a.x < b.x
+	end
+	return a.y < b.y
+end
+
+-- Puts places near each other together, beginning where the most value is.
+local function GroupPlaces(places)
+	local squares = {} -- To look only at places nearby
+	local function Square(x, y)
+		local key = x .. ":" .. y
+		squares[key] = squares[key] or {}
+		return squares[key]
+	end
+	local function EachNear(place, callback)
+		local column, row = math.floor(place.x / AREA_RADIUS), math.floor(place.y / AREA_RADIUS)
+		for x = column - 1, column + 1 do
+			for y = row - 1, row + 1 do
+				for _, other in ipairs(squares[x .. ":" .. y] or {}) do
+					if (place.x - other.x) ^ 2 + (place.y - other.y) ^ 2 <= AREA_RADIUS ^ 2 then
+						callback(other)
+					end
+				end
+			end
+		end
+	end
+	for _, place in ipairs(places) do
+		table.insert(Square(math.floor(place.x / AREA_RADIUS), math.floor(place.y / AREA_RADIUS)), place)
+	end
+	for _, place in ipairs(places) do
+		place.score = 0
+		EachNear(place, function(other)
+			place.score = place.score + other.value
+		end)
+	end
+	table.sort(places, Richer)
+
+	local areas, isTaken = {}, {}
+	for _, place in ipairs(places) do
+		if not isTaken[place] then
+			local area = { x = 0, y = 0, visits = 0, value = 0 }
+			EachNear(place, function(other)
+				if not isTaken[other] then
+					isTaken[other] = true
+					area.x, area.y = area.x + other.x * other.value, area.y + other.y * other.value
+					area.visits, area.value = area.visits + other.visits, area.value + other.value
+				end
+			end)
+			area.x, area.y = area.x / area.value, area.y / area.value
+			table.insert(areas, area)
+		end
+	end
+	return areas
+end
+
+-- The richest areas. What counts is the value for the time spent there, not the value
+-- alone, or the route would only repeat where the player goes most.
+local function PickStops(places, getSeconds)
+	local areas = GroupPlaces(places)
+	for _, area in ipairs(areas) do
+		area.score = area.value / (getSeconds(area.x, area.y) + EXTRA_SECONDS)
+	end
+	table.sort(areas, Richer)
+	while #areas > MAX_STOPS do
+		table.remove(areas)
+	end
+	local middle = areas[math.ceil(#areas / 2)]
+	while #areas > MIN_STOPS and areas[#areas].score < middle.score * MIN_SHARE do
+		table.remove(areas)
+	end
+	for _, area in ipairs(areas) do
+		area.strength = area.score / areas[1].score
+	end
+	return areas
 end
 
 local function Distance(a, b)
@@ -168,14 +254,22 @@ local function Order(stops)
 	return ordered
 end
 
--- Returns the stops of the round in order, clockwise, in yards from the map's top left
--- corner, or nil while there are too few.
-function ns.BuildRoute(spots, width, height)
-	local stops = PickStops(spots, width, height)
+-- Returns the stops of the round in order, clockwise, or nil while there are too few.
+-- Each has x and y in yards from the map's top left corner, visits, and strength: how rich
+-- it is compared with the richest, up to 1. getSeconds(x, y) says how long the player was there.
+function ns.BuildRoute(places, getSeconds)
+	local stops = PickStops(places, getSeconds)
 	if #stops < MIN_STOPS then
 		return nil
 	end
 	return Order(stops)
+end
+
+-- The same for what is saved of a map, and what the player wants to gather.
+function ns.BuildMapRoute(mapID, width, height)
+	return ns.BuildRoute(ns.GetGatherPlaces(mapID, width, height, ns.GetSetting("routeKind")), function(x, y)
+		return ns.GetAreaSeconds(mapID, x / width, y / height)
+	end)
 end
 
 -- The part of a leg inside the square from -half to half, as two fractions of its length.
@@ -277,3 +371,20 @@ function ns.EachArrow(route, x, y, facing, pixelsPerYard, half, draw)
 		end
 	end
 end
+
+-- The game loads items a moment after they are first asked for. Then the prices are known.
+local eventFrame = CreateFrame("Frame")
+eventFrame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+eventFrame:SetScript("OnEvent", function(_, _, itemID)
+	if not waiting[itemID] then
+		return
+	end
+	waiting[itemID] = false
+	if not isUpdating then
+		isUpdating = true
+		C_Timer.After(1, function() -- Several items arrive together
+			isUpdating = false
+			ns.Changed()
+		end)
+	end
+end)

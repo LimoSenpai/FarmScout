@@ -18,8 +18,8 @@ ns.OnChange(function()
 	routes = {}
 end)
 
--- The round of a map: stops with x and y from 0 to 1 and visits, its length in yards and
--- the visits of all stops. Nil while there are too few places.
+-- The round of a map: stops with x and y from 0 to 1, visits and strength, its length in
+-- yards and the visits of all stops. Nil while there are too few areas.
 function ns.GetRoute(mapID)
 	if routes[mapID] ~= nil then
 		return routes[mapID] or nil
@@ -29,18 +29,14 @@ function ns.GetRoute(mapID)
 	if not width or width <= 0 or height <= 0 then
 		return nil
 	end
-	local spots = ns.GetSpots(mapID)
-	local places = ns.BuildRoute(spots, width, height)
+	local places = ns.BuildMapRoute(mapID, width, height)
 	if not places then
 		return nil
 	end
 	local route = { stops = {}, length = 0, visits = 0 }
 	for i, place in ipairs(places) do
-		local x, y = place.x / width, place.y / height
-		local spot = spots[math.floor(x * 100) .. ":" .. math.floor(y * 100)]
-		local visits = spot and spot.kinds.node or 1
-		route.stops[i] = { x = x, y = y, visits = visits }
-		route.visits = route.visits + visits
+		route.stops[i] = { x = place.x / width, y = place.y / height, visits = place.visits, strength = place.strength }
+		route.visits = route.visits + place.visits
 		local after = places[i % #places + 1]
 		route.length = route.length + math.sqrt((after.x - place.x) ^ 2 + (after.y - place.y) ^ 2)
 	end
@@ -233,8 +229,8 @@ function ns.CreateRouteView(parent)
 			sinceArrow = sinceArrow + leg.length / 2
 		end
 		for i, stop in ipairs(stops) do
-			-- Bigger where you gathered more often
-			DrawDot(legs[i].x, legs[i].y, math.min(7 + 1.5 * (stop.visits - 1), 13), r, g, b)
+			-- Bigger where it is richer
+			DrawDot(legs[i].x, legs[i].y, 7 + 6 * stop.strength, r, g, b)
 		end
 	end
 	return view
