@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Delete a collection - FarmScout</title>
+	<link rel="icon" href="/icon.png">
+	<link rel="stylesheet" href="/style.css">
+	<script type="module" src="/delete.js"></script>
+</head>
+<body>
+<div class="page">
+	<a class="brand" href="/"><img src="/icon.png" alt="" width="40" height="40">FarmScout</a>
+	<main>
+		<section>
+			<div class="head">
+				<h1>Delete a collection</h1>
+				<p>Enter the number you got after sending. Places that are already in a released version of FarmScout stay in that version.</p>
+			</div>
+			<form id="delete">
+				<label for="number">Number of your collection</label>
+				<input id="number" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX" required>
+				<button class="main">Delete it</button>
+				<p id="answer" role="status"></p>
+			</form>
+		</section>
+	</main>
+	<footer><a href="/privacy">Privacy</a><a href="/legal">Legal notice (Impressum)</a><a href="/delete">Delete a collection</a><a href="https://addons.wago.io/addons/farmscout">Get FarmScout</a></footer>
+</div>
+</body>
+</html>
