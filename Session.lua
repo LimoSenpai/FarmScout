@@ -1,8 +1,9 @@
 -- Farming sessions: what is saved and what it adds up to.
 --
 -- For the HUD and the tracker window:
---   ns.GetSession()       the running session as a summary, or nil. Its field paused is true
---                         while the session waits: then neither time nor loot counts
+--   ns.GetSession()       the running session as a summary, or nil. Its field paused is set
+--                         while the session waits: then neither time nor loot counts. It is
+--                         "instance" if FarmScout paused it, and true if the player did
 --   ns.GetHistory()       the finished sessions, newest last; pass one to ns.Summarize
 --   ns.GetSpots(mapID)    where loot was gathered on a map, over all sessions
 --   ns.OnChange(callback) called after loot, a start, a pause, a stop or a changed setting
@@ -57,21 +58,49 @@ function ns.IsCounting()
 	return Counting() ~= nil
 end
 
+-- reason: true or "instance", see the top. Nil lets the session go on.
+local function SetPaused(session, reason)
+	CountTime(session)
+	session.paused = reason
+	countedSince = not reason and GetTime() or nil
+	ns.Changed()
+end
+
 -- Pauses the running session, or lets it go on.
 function ns.TogglePause()
 	local session = Current()
 	if not session then
 		return
 	end
-	if session.paused then
-		session.paused = nil
-		countedSince = GetTime()
-	else
-		CountTime(session)
-		session.paused = true
-		countedSince = nil
+	SetPaused(session, not session.paused or nil)
+end
+
+-- In instances the game can hide loot from addons, and then only the time would count. So
+-- the session waits there. The player can let it go on inside, and what they paused
+-- themselves stays paused when they leave.
+local function CheckInstance()
+	local session = Current()
+	if not session then
+		return
 	end
-	ns.Changed()
+	local isInside = IsInInstance() and true or false
+	local wasInside = session.isInside or false
+	session.isInside = isInside
+	if isInside and not wasInside and not session.paused and ns.GetSetting("pauseInInstance") then
+		SetPaused(session, "instance")
+		ns.Print("Your session is paused while you are in here. To count this too, click Resume in the window.")
+	elseif not isInside and session.paused == "instance" then
+		SetPaused(session, nil)
+		ns.Print("Your session goes on.")
+	end
+end
+
+-- After the option was turned off
+function ns.UpdateInstancePause()
+	local session = Current()
+	if session and session.paused == "instance" and not ns.GetSetting("pauseInInstance") then
+		SetPaused(session, nil)
+	end
 end
 
 function ns.StartSession()
@@ -84,6 +113,7 @@ function ns.StartSession()
 		realm = GetRealmName(),
 		class = class,
 		startedAt = GetServerTime(),
+		isInside = IsInInstance() and true or false, -- In an instance
 		seconds = 0,
 		money = 0,
 		zones = {}, -- Seconds per map
@@ -101,7 +131,7 @@ function ns.StopSession()
 		return nil
 	end
 	CountTime(session)
-	session.paused = nil
+	session.paused, session.isInside = nil, nil
 	session.endedAt = GetServerTime()
 	-- Later price changes must not rewrite what an old session was worth.
 	for _, item in pairs(session.items) do
@@ -155,7 +185,7 @@ function ns.AddZoneTime(mapID, seconds)
 end
 
 -- A spot is a square of 1% of the map's width and height.
--- isNewVisit is false for more loot from the same corpse or node.
+-- isNewVisit is false for more loot from the same corpse or node. Returns the spot.
 function ns.AddSpot(mapID, x, y, kind, itemID, count, isNewVisit)
 	if not Counting() then
 		return
@@ -177,6 +207,24 @@ function ns.AddSpot(mapID, x, y, kind, itemID, count, isNewVisit)
 	if itemID then
 		spot.items[itemID] = (spot.items[itemID] or 0) + count
 	end
+	return spot
+end
+
+-- Weapons and armor with the same ID can be worth more or less, and a spot only keeps IDs.
+-- So it also saves what a vendor pays for the ones that were looted. Spots from before 1.3.0
+-- don't have this.
+function ns.AddGearValue(spot, itemID, link, count)
+	-- The game may still have to load it
+	Item:CreateFromItemLink(link):ContinueOnItemLoad(function()
+		local price = select(11, C_Item.GetItemInfo(link))
+		if not price then
+			return
+		end
+		spot.gear = spot.gear or {}
+		local gear = spot.gear[itemID] or { count = 0, copper = 0 }
+		spot.gear[itemID] = gear
+		gear.count, gear.copper = gear.count + count, gear.copper + price * count
+	end)
 end
 
 -- One line for every herb or ore gathered, to find out later how soon they come back.
@@ -284,6 +332,7 @@ end
 local eventFrame = CreateFrame("Frame")
 eventFrame:RegisterEvent("ADDON_LOADED")
 eventFrame:RegisterEvent("PLAYER_LOGIN")
+eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 eventFrame:RegisterEvent("PLAYER_LOGOUT")
 eventFrame:SetScript("OnEvent", function(_, event, ...)
 	if event == "ADDON_LOADED" then
@@ -315,7 +364,11 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 		me = UnitGUID("player")
 		ns.AnnounceNews()
 		if Current() then
-			if Current().paused then
+			if Current().paused == "instance" then
+				if IsInInstance() then
+					ns.Print("Your farming session is paused while you are in here. Open it with /farmscout.")
+				end -- Otherwise it goes on in a moment, see CheckInstance
+			elseif Current().paused then
 				ns.Print("Your farming session is paused. Open it with /farmscout.")
 			else
 				countedSince = GetTime()
@@ -323,6 +376,8 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 			end
 			ns.Changed()
 		end
+	elseif event == "PLAYER_ENTERING_WORLD" then
+		CheckInstance()
 	elseif event == "PLAYER_LOGOUT" then
 		-- Also fires on /reload
 		if Current() then

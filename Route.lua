@@ -382,6 +382,19 @@ function ns.EachStep(trail, x, y, facing, pixelsPerYard, half, draw)
 	end
 end
 
+-- Calls draw(x, y, area) for each of the areas, with its place in pixels from the center and
+-- y going up. The areas have x and y in yards. Takes the same as ns.EachDash.
+function ns.EachArea(areas, x, y, facing, pixelsPerYard, half, draw)
+	local Project = Projector(x, y, facing, pixelsPerYard)
+	for _, area in ipairs(areas) do
+		local atX, atY = Project(area)
+		local reach = half + area.size / 2 * pixelsPerYard
+		if math.abs(atX) < reach and math.abs(atY) < reach then
+			draw(atX, atY, area)
+		end
+	end
+end
+
 -- Calls draw(x1, y1, x2, y2) for every dash in view, in pixels from the center,
 -- with y going up. x and y are the player's place in yards. facing is 0 for north
 -- and grows counterclockwise, as the game counts it; it is 0 on a map that doesn't turn.

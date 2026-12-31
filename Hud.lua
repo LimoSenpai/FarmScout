@@ -24,6 +24,9 @@ local route, routeMap, mapWidth, mapHeight
 local isRouteOld = true
 local routeBuiltAt = 0
 local arrows, usedArrows = {}, 0
+local enemyAreas = {} -- Of the zone, in yards
+local glows = {}
+local shownOptions -- What the map was last set to
 local isWaiting = false -- For the end of a fight, to open or close
 local lastSession, lastCounts, latest = nil, {}, nil
 
@@ -35,6 +38,10 @@ local function MapOptions()
 	return math.floor(UIParent:GetHeight() * ns.GetSetting("hudMapSize") / 100),
 		ns.GetSetting("hudMapOpacity") / 100, ns.GetSetting("hudRotate"),
 		ns.GetSetting("hudIconSize") / 100
+end
+
+local function OptionsText()
+	return strjoin(" ", tostringall(MapOptions()))
 end
 
 -- The camera shows the character a little below the middle of the screen.
@@ -50,16 +57,26 @@ local function PlaceStrip()
 	hud.strip:SetPoint("TOP", hud, "BOTTOM", place.x, place.y)
 end
 
+-- The route and the enemy areas
 local function UpdateRoute(mapID)
-	if mapID == routeMap and (not isRouteOld or route and GetTime() - routeBuiltAt < ROUTE_PAUSE) then
+	if mapID == routeMap and (not isRouteOld or (route or enemyAreas[1]) and GetTime() - routeBuiltAt < ROUTE_PAUSE) then
 		return
 	end
 	routeBuiltAt = GetTime()
 	routeMap = mapID
 	isRouteOld = false
+	wipe(enemyAreas)
 	mapWidth, mapHeight = C_Map.GetMapWorldSize(mapID)
 	if mapWidth and mapWidth > 0 and mapHeight > 0 then
 		route = ns.BuildMapRoute(mapID, mapWidth, mapHeight)
+		for index, area in ipairs(ns.GetEnemyAreas(mapID)) do
+			enemyAreas[index] = {
+				x = area.x * mapWidth,
+				y = area.y * mapHeight,
+				size = area.size * mapWidth,
+				strength = area.strength,
+			}
+		end
 	else
 		route = nil
 	end
@@ -118,6 +135,27 @@ local function DrawArrow(x, y, alongX, alongY)
 		picture:SetRotation(math.atan2(-alongX, alongY)) -- The picture points up
 		picture:Show()
 	end
+end
+
+-- Fainter than on the Route tab, as the herbs, the ore and the world have to show through
+local function DrawEnemies(x, y, facing, pixelsPerYard, half)
+	local used = 0
+	ns.EachArea(enemyAreas, x, y, facing, pixelsPerYard, half, function(atX, atY, area)
+		used = used + 1
+		local glow = glows[used]
+		if not glow then
+			glow = hud.enemies:CreateTexture(nil, "ARTWORK")
+			glow:SetTexture(ns.MEDIA .. "glow.png")
+			glows[used] = glow
+		end
+		local size = area.size * pixelsPerYard
+		glow:SetSize(size, size)
+		glow:SetPoint("CENTER", hud.enemies, "CENTER", atX, atY)
+		local r, g, b = ns.HeatColor(area.strength)
+		glow:SetVertexColor(r, g, b, 0.3 + 0.2 * area.strength)
+		glow:Show()
+	end)
+	return used
 end
 
 -- The older, the fainter
@@ -187,7 +225,7 @@ end
 local function DrawMap()
 	dashes.Start()
 	steps.Start()
-	local arrowsBefore = usedArrows
+	local arrowsBefore, usedGlows = usedArrows, 0
 	usedArrows = 0
 	local radius = C_Minimap.GetViewRadius()
 	local half = hud:GetWidth() / 2
@@ -204,6 +242,9 @@ local function DrawMap()
 			if trailX and ns.GetSetting("hudTrail") then
 				ns.EachStep(trail, trailX, trailY, facing, pixelsPerYard, half, DrawStep)
 			end
+			if ns.GetSetting("hudEnemies") and enemyAreas[1] then
+				usedGlows = DrawEnemies(routeX * mapWidth, routeY * mapHeight, facing, pixelsPerYard, half)
+			end
 			if route then
 				ns.EachDash(route, routeX * mapWidth, routeY * mapHeight, facing, pixelsPerYard, half, DrawDash)
 				ns.EachArrow(route, routeX * mapWidth, routeY * mapHeight, facing, pixelsPerYard, half, DrawArrow)
@@ -214,6 +255,9 @@ local function DrawMap()
 	end
 	dashes.Finish()
 	steps.Finish()
+	for index = usedGlows + 1, #glows do
+		glows[index]:Hide()
+	end
 	for index = usedArrows + 1, arrowsBefore do
 		for _, picture in ipairs(arrows[index]) do
 			picture:Hide()
@@ -327,6 +371,14 @@ local function Build()
 	hud.route = CreateFrame("Frame", nil, hud)
 	hud.route:SetAllPoints()
 	hud.route:SetFrameLevel(hud:GetFrameLevel() + 5)
+	-- Below the lines, and cut off at the edge of the map
+	local clip = CreateFrame("Frame", nil, hud)
+	clip:SetAllPoints()
+	clip:SetClipsChildren(true)
+	clip:SetFrameLevel(hud:GetFrameLevel() + 2)
+	hud.enemies = CreateFrame("Frame", nil, clip)
+	hud.enemies:SetAllPoints()
+	hud.enemies:SetFrameLevel(hud:GetFrameLevel() + 3)
 	ringParts, steps, dashes = Pool(1.5, "BACKGROUND"), Pool(2, "BORDER"), Pool(2, "ARTWORK")
 	hud.corners = {}
 	for _, corner in ipairs({ "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" }) do
@@ -410,6 +462,7 @@ local function Open()
 	end
 	local size, opacity, rotates, icons = MapOptions()
 	SetHudSize(size)
+	shownOptions = OptionsText()
 	lastSession = nil
 	wipe(trail) -- Where you went meanwhile isn't known
 	hud:Show()
@@ -451,7 +504,6 @@ local function ApplyOptions()
 	ns.ChangeMap(size, opacity, rotates, icons)
 end
 
-local shownOptions
 ns.OnChange(function()
 	isRouteOld = true
 	if not ns.IsHudShown() then
@@ -459,7 +511,7 @@ ns.OnChange(function()
 	end
 	UpdateNumbers()
 	-- Loot comes here too, and that doesn't change the map.
-	local options = strjoin(" ", tostringall(MapOptions()))
+	local options = OptionsText()
 	if options ~= shownOptions and not InCombatLockdown() then
 		shownOptions = options
 		ApplyOptions()

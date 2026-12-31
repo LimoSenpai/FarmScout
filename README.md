@@ -12,7 +12,7 @@ Open the window with the minimap button or `/farmscout`. It has four tabs: this 
 - `/farmscout share` opens the window for sharing your spots.
 - `/farmscout options` opens the options.
 
-A session goes on after a relog or `/reload`. Only time in the game counts.
+A session goes on after a relog or `/reload`. Only time in the game counts. In an instance, such as a dungeon or a delve, it pauses by itself, because the game can hide loot from addons there. It goes on when you leave. If you farm in instances, click Resume there or turn this off in the options.
 
 Items count at their vendor price. If MarketKeeper is installed and offers `MarketKeeper.GetPrice(itemID)`, returning copper for one item or nil, FarmScout uses that price instead. This needs a MarketKeeper version newer than 1.0.0.
 
@@ -42,7 +42,7 @@ Close it with the X on the strip with the numbers. Click that strip to open the 
 
 The white line is your trail while the HUD is open. The two thin rings are at 50 and 100 yards. The colored ring is about where herbs and ore show up; that distance differs per zone, so you can set it in steps of 5 yards. In the options you can turn each ring on or off and change its distance, and also set the size of the icons and how clearly the terrain shows.
 
-The dashed route, with arrows for the direction, goes through your richest areas, once there are three on a map. The HUD doesn't open in instances, and it closes when you enter one. It can't be open together with FarmHud.
+The dashed route, with arrows for the direction, goes through your richest areas, once there are three on a map. The HUD doesn't open in instances, and it closes when you enter one. The same colors as on the Route tab show where you often fight; you can turn them off in the options. It can't be open together with FarmHud. If both addons are on, FarmScout asks once whether to turn FarmHud off.
 
 ## Tests
 

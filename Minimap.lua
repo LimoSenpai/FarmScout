@@ -77,6 +77,9 @@ function ns.AddLauncherTooltip(tooltip)
 	local session = ns.GetSession()
 	if session then
 		tooltip:AddLine(("%s, %s per hour"):format(ns.Duration(session.seconds), ns.Money(session.goldPerHour)), 1, 1, 1)
+		if session.paused then
+			tooltip:AddLine(session.paused == "instance" and "Paused in the instance" or "Paused", 1, 1, 1)
+		end
 	end
 	tooltip:AddLine("Click: open or close the window")
 	tooltip:AddLine(ns.GetSetting("rightClick") == "options" and "Right-click: open or close the options"

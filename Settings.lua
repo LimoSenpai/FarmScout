@@ -58,6 +58,16 @@ ns.settings = {
 		explanation = "The oldest finished sessions are removed beyond this number.",
 	},
 	{
+		key = "pauseInInstance",
+		group = "sessions",
+		default = true,
+		label = "Pause in instances",
+		explanation = "Your session waits while you are in an instance, such as a dungeon or a delve, and goes on when you leave. The game can hide loot from addons there. Turn this off if you farm in instances.",
+		apply = function()
+			ns.UpdateInstancePause()
+		end,
+	},
+	{
 		key = "hudMapSize",
 		group = "hud",
 		default = 45,
@@ -94,6 +104,13 @@ ns.settings = {
 		default = true,
 		label = "Show your trail",
 		explanation = "A line shows where you have been while the HUD was open.",
+	},
+	{
+		key = "hudEnemies",
+		group = "hud",
+		default = true,
+		label = "Show enemy areas",
+		explanation = "Where you got into two fights or more, from yellow to red as on the Route tab.",
 	},
 	{
 		key = "hudNodeRing",

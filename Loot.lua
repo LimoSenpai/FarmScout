@@ -95,7 +95,8 @@ local function RecordGather(mapID, x, y, itemID)
 	end
 end
 
-local function RecordSpot(itemID, count)
+-- gear: the link of a weapon or a piece of armor, otherwise nil
+local function RecordSpot(itemID, count, gear)
 	-- Messages may arrive a moment after the window has closed.
 	if not windowOpen and GetTime() - closedAt > 3 then
 		kind = "other"
@@ -104,7 +105,10 @@ local function RecordSpot(itemID, count)
 	end
 	local mapID, x, y = ns.GetPosition()
 	if x then
-		ns.AddSpot(mapID, x, y, kind, itemID, count, isNewVisit)
+		local spot = ns.AddSpot(mapID, x, y, kind, itemID, count, isNewVisit)
+		if spot and gear and itemID then
+			ns.AddGearValue(spot, itemID, gear, count)
+		end
 		RecordGather(mapID, x, y, itemID)
 	end
 	isNewVisit = false
@@ -118,10 +122,11 @@ local function OnLoot(text)
 	local itemID, _, _, _, _, classID = C_Item.GetItemInfoInstant(link)
 	-- Weapons and armor of the same ID can differ in value, and battle pets have no ID.
 	local key = itemID
-	if not itemID or classID == Enum.ItemClass.Weapon or classID == Enum.ItemClass.Armor then
+	local isGear = classID == Enum.ItemClass.Weapon or classID == Enum.ItemClass.Armor
+	if not itemID or isGear then
 		key = link:match("|H(.-)|h")
 	end
-	RecordSpot(itemID, count)
+	RecordSpot(itemID, count, isGear and link or nil)
 	ns.AddItem(key, itemID, link, count)
 end
 

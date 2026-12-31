@@ -12,7 +12,9 @@ local OTHER_ADDON = "Optional: with the addons GatherMate2 and GatherMate2_Data,
 local tab = { label = "Route" }
 ns.tabs.route = tab
 
-local shownMap -- The map that is picked
+local shownMap -- The zone in view
+local isPicked = false -- With the arrows. Then it stays until the window is closed
+local hereAtPaint -- The zone the player was in when the tab was last drawn
 local paintedMap -- The map whose picture is loaded
 local isLarge = false
 local zoom, left, top = 1, 0, 0 -- The part of the map in view, from its top left corner
@@ -22,12 +24,17 @@ local function MapName(mapID)
 	return info and info.name or "Unknown zone"
 end
 
--- All zones with spots and the one the player is on if it has a route, by name, and the one to start with: where the player is, or else
--- the one with the most spots.
+local function GetZone()
+	local mapID = ns.GetPosition()
+	return mapID and ns.GetMainMap(mapID)
+end
+
+-- All zones with spots and the one the player is in if it has a route, by name. Also the one
+-- to start with: where the player is, or else the one with the most spots. The last result
+-- is whether that is where the player is.
 local function GetMaps()
 	local maps, best, most = {}, nil, 0
-	local here = ns.GetPosition()
-	here = here and ns.GetMainMap(here)
+	local here = GetZone()
 	local counts = {}
 	for mapID, spots in pairs(ns.db.spots) do
 		local main = ns.GetMainMap(mapID)
@@ -58,7 +65,7 @@ local function GetMaps()
 		end
 		return a < b
 	end)
-	return maps, best
+	return maps, best, best ~= nil and best == here
 end
 
 local function Step(by)
@@ -66,6 +73,7 @@ local function Step(by)
 	for index, mapID in ipairs(maps) do
 		if mapID == shownMap then
 			shownMap = maps[(index - 1 + by) % #maps + 1]
+			isPicked = true
 			zoom = 1
 			break
 		end
@@ -308,6 +316,11 @@ local function AddSwitch(pane, index, label, key, explanation)
 end
 
 function tab:Build(pane)
+	pane:SetScript("OnHide", function(self)
+		if not self:GetParent():IsShown() then
+			isPicked = false -- The window was closed, not just another tab opened
+		end
+	end)
 	local mapPane = UI.Pane(pane)
 	mapPane:SetPoint("TOPLEFT")
 	mapPane:SetPoint("BOTTOMLEFT")
@@ -335,6 +348,9 @@ function tab:Build(pane)
 		if wait <= 0 then
 			wait = 0.1
 			PlacePlayer()
+			if GetZone() ~= hereAtPaint then
+				ns.Refresh()
+			end
 		end
 	end)
 
@@ -400,9 +416,16 @@ function tab:GetWindowSize()
 end
 
 function tab:Paint()
-	local maps, best = GetMaps()
-	shownMap = shownMap or best
-	local mapID = shownMap
+	local maps, best, isHere = GetMaps()
+	hereAtPaint = GetZone()
+	local mapID = shownMap or best
+	if isHere and not isPicked then
+		mapID = best
+	end
+	if mapID ~= shownMap then
+		shownMap = mapID
+		zoom = 1
+	end
 	self.next:SetShown(#maps > 1)
 	self.back:SetShown(#maps > 1)
 	self.large:SetText(isLarge and "Shrink" or "Enlarge")
