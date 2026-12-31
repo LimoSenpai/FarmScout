@@ -7,13 +7,17 @@ local _, ns = ...
 local LAST_BAG, REAGENT_BAG = 5, 5 -- 0 is the backpack
 local STEP = 0.2 -- Seconds from one move to the next
 local MAX_WAITS = 25 -- Steps in a row without a move, before giving up
+local MOVE_WAITS = 10 -- Steps until a move that didn't show up counts as failed
+local MAX_TRIES = 3 -- For one item
 local MAX_NAMES = 5 -- In a chat line
 local OTHER_KINDS = { [5] = true, [6] = true, [8] = true, [10] = true } -- Cloth, leather, food and fish, elements
 
 local isOpen = false
 local lastShort -- What the chat said last about items that are missing
 -- What is being moved: store and take (amounts by item), short (what the bank has too little
--- of), before (what was in the bags), waits, isBankFull and areBagsFull
+-- of), before (what was in the bags), waits, isBankFull and
+-- areBagsFull. move: the one that the game is working on, avoid: places where one failed,
+-- tries: failed ones by item, hasFailed: gave up on an item, splitsHere: see MoveOne
 local run
 
 -------------------------------------------------------------------------------
@@ -209,17 +213,23 @@ local function GetTabs()
 end
 
 -- Returns tab, slot and how many fit there: a stack that isn't full, or else an empty slot.
-local function FindInBank(itemID)
+local function IsAvoided(bag, slot)
+	return run.avoid[bag * 1000 + slot]
+end
+
+local function FindInBank(itemID, isOnlyEmpty)
 	local size = C_Item.GetItemMaxStackSizeByID(itemID) or 1
 	local emptyTab, emptySlot
 	for _, tab in ipairs(GetTabs()) do
 		for slot = 1, C_Container.GetContainerNumSlots(tab.ID) do
 			local info = C_Container.GetContainerItemInfo(tab.ID, slot)
-			if not info then
+			if IsAvoided(tab.ID, slot) then
+				info = nil -- A move to this place failed
+			elseif not info then
 				if not emptyTab then
 					emptyTab, emptySlot = tab.ID, slot
 				end
-			elseif info.itemID == itemID and info.stackCount < size and not info.isLocked then
+			elseif not isOnlyEmpty and info.itemID == itemID and info.stackCount < size and not info.isLocked then
 				return tab.ID, slot, size - info.stackCount
 			end
 		end
@@ -229,7 +239,7 @@ end
 
 -- The same in the bags. The reagent bag comes first, and only takes reagents. Bags for one
 -- profession are left alone.
-local function FindInBags(itemID)
+local function FindInBags(itemID, isOnlyEmpty)
 	local size = C_Item.GetItemMaxStackSizeByID(itemID) or 1
 	local isReagent = select(17, C_Item.GetItemInfo(itemID))
 	local emptyBag, emptySlot
@@ -238,12 +248,14 @@ local function FindInBags(itemID)
 		local _, family = C_Container.GetContainerNumFreeSlots(bag)
 		for slot = 1, C_Container.GetContainerNumSlots(bag) do
 			local info = C_Container.GetContainerItemInfo(bag, slot)
-			if not info then
+			if IsAvoided(bag, slot) then
+				info = nil -- A move to this place failed
+			elseif not info then
 				local fits = bag == REAGENT_BAG and isReagent or bag ~= REAGENT_BAG and (family or 0) == 0
 				if fits and not emptyBag then
 					emptyBag, emptySlot = bag, slot
 				end
-			elseif info.itemID == itemID and info.stackCount < size and not info.isLocked then
+			elseif not isOnlyEmpty and info.itemID == itemID and info.stackCount < size and not info.isLocked then
 				return bag, slot, size - info.stackCount
 			end
 		end
@@ -286,6 +298,9 @@ local function Report(stored, taken, ended)
 	end
 	if ended.isBankFull then
 		ns.Print("The warband bank has no room for the rest of your gathered items.")
+	end
+	if ended.hasFailed then
+		ns.Print("Some items couldn't be moved. Close and open the bank to try again.")
 	end
 	if ended.areBagsFull then
 		ns.Print("Your bags have no room for the rest of your list.")
@@ -339,12 +354,54 @@ local function IsBusy()
 	return isBusy
 end
 
+-- Both sides of a move can show up at different times, the warband bank often later than the
+-- bags. Until then its new place still looks empty, and the next item would be put there too.
+-- Returns whether the last move is over, and takes it off the plan if it worked.
+local function IsMoveOver()
+	local move = run.move
+	if not move then
+		return true
+	end
+	local from = C_Container.GetContainerItemInfo(move.bag, move.slot)
+	local to = C_Container.GetContainerItemInfo(move.toBag, move.toSlot)
+	local hasLeft = not from or from.itemID ~= move.itemID or from.stackCount ~= move.amount
+	local hasArrived = to ~= nil and to.itemID == move.itemID and to.stackCount >= move.goal
+	move.waits = move.waits + 1
+	if not (hasLeft and hasArrived) and move.waits <= MOVE_WAITS then
+		return false
+	end
+	run.move = nil
+	local plan, itemID = move.plan, move.itemID
+	if hasLeft or hasArrived then
+		if move.isHere then
+			return true -- Now the new stack can go
+		end
+		plan[itemID] = plan[itemID] > move.count and plan[itemID] - move.count or nil
+	else
+		if move.isSplit then
+			run.splitsHere = true
+		end
+		if not move.isSplit or move.isHere then
+			run.avoid[move.toBag * 1000 + move.toSlot] = true
+		end
+		run.tries[itemID] = (run.tries[itemID] or 0) + 1
+		if run.tries[itemID] >= MAX_TRIES then
+			plan[itemID] = nil
+			run.hasFailed = true
+		end
+	end
+	return true
+end
+
 -- Moves one stack or a part of it. plan: the amounts that are left, Each: goes through the
--- stacks to take from, Find: looks for a place. Returns false if there is no room.
-local function MoveOne(plan, Each, Find)
+-- stacks to take from, Find: looks for a place, FindHere: the same at the side it comes from.
+-- Returns false if there is no room.
+local function MoveOne(plan, Each, Find, FindHere)
 	local bag, slot, itemID, amount
 	Each(function(atBag, atSlot, info)
-		if not bag and plan[info.itemID] then
+		local left = plan[info.itemID]
+		-- Best the largest stack that can go as a whole
+		if left and (not bag or info.stackCount <= left and (amount > plan[itemID] or itemID == info.itemID and info.stackCount > amount)) then
 			bag, slot, itemID, amount = atBag, atSlot, info.itemID, info.stackCount
 		end
 	end)
@@ -352,22 +409,28 @@ local function MoveOne(plan, Each, Find)
 		wipe(plan) -- The player moved the rest
 		return true
 	end
-	local toBag, toSlot, room = Find(itemID)
+	local isSplit = amount > plan[itemID]
+	-- If splitting into the other side failed, split here and move the new stack after that.
+	local isHere = isSplit and run.splitsHere
+	local toBag, toSlot, room = (isHere and FindHere or Find)(itemID, isHere)
 	if not toBag then
 		plan[itemID] = nil
 		return false
 	end
 	local count = math.min(amount, plan[itemID], room)
-	if count == amount then
-		C_Container.PickupContainerItem(bag, slot)
-	else
+	local there = C_Container.GetContainerItemInfo(toBag, toSlot)
+	if isSplit then
 		C_Container.SplitContainerItem(bag, slot, count)
+	else
+		C_Container.PickupContainerItem(bag, slot) -- What has no room there stays here
 	end
 	C_Container.PickupContainerItem(toBag, toSlot)
 	if GetCursorInfo() then
 		ClearCursor() -- The game didn't take it
 	end
-	plan[itemID] = plan[itemID] > count and plan[itemID] - count or nil
+	run.move = { plan = plan, itemID = itemID, count = count, amount = amount, isSplit = isSplit, isHere = isHere,
+		bag = bag, slot = slot, toBag = toBag, toSlot = toSlot, waits = 0,
+		goal = there and there.stackCount + count or count }
 	return true
 end
 
@@ -384,12 +447,12 @@ local function Step(thisRun)
 		if run.waits > MAX_WAITS then
 			return Finish()
 		end
-	else
+	elseif IsMoveOver() then
 		run.waits = 0
 		if next(run.store) then
-			run.isBankFull = not MoveOne(run.store, EachToStore, FindInBank) or run.isBankFull
+			run.isBankFull = not MoveOne(run.store, EachToStore, FindInBank, FindInBags) or run.isBankFull
 		elseif next(run.take) then
-			run.areBagsFull = not MoveOne(run.take, EachInBank, FindInBags) or run.areBagsFull
+			run.areBagsFull = not MoveOne(run.take, EachInBank, FindInBags, FindInBank) or run.areBagsFull
 		else
 			return Finish()
 		end
@@ -412,6 +475,7 @@ local function Start(isOnlyTaking)
 	local store = isOnlyTaking and {} or PlanStore()
 	local take, short = PlanTake(before, inBank)
 	run = { store = store, take = take, short = short, before = before, waits = 0,
+		avoid = {}, tries = {},
 		wasStoring = CopyTable(store), wasTaking = CopyTable(take) }
 	Step(run)
 end

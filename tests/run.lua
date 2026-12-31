@@ -548,6 +548,7 @@ Same(button.points, points, "left alone while the HUD has the minimap")
 
 -- The warband bank: bags and tabs hold { id, count }, and a move takes two turns of the timer
 local slots, cursor, canUse, moves, reagentSlots = {}, nil, true, {}, 0
+local noSplit, late, refuse, splitErrors = false, false, nil, 0
 local function Slot(bag, slot) return slots[bag] and slots[bag][slot] end
 bit = {
 	bor = function(...) local sum = 0; for _, n in ipairs({ ... }) do sum = sum + n end return sum end,
@@ -587,12 +588,26 @@ C_Timer.After = function(_, f)
 		local move = moves[i]
 		move.turns = move.turns - 1
 		if move.turns == 0 then
-			local from, to = Slot(move.from[1], move.from[2]), Slot(unpack(move.to))
+			local from, to = Slot(move.from[1], move.from[2]) or {}, Slot(unpack(move.to))
+			if to and to[1] == from[1] then move.from[3] = math.min(move.from[3], 100 - to[2]) end
+			if to and to[1] ~= (move.id or from[1]) or noSplit and from[2] ~= move.from[3] and move.to[1] >= 12 or refuse and move.to[1] == refuse[1] and move.to[2] == refuse[2] then
+				splitErrors, from.locked = splitErrors + 1, nil
+				table.remove(moves, i)
+			elseif late and not move.hasLeft then
+				-- The bags show it first, the bank three turns later
+				move.hasLeft, move.turns, move.id = true, 3, from[1]
+				from[2], from.locked = from[2] - move.from[3], nil
+				if from[2] == 0 then slots[move.from[1]][move.from[2]] = nil end
+			elseif move.hasLeft then
+				if to then to[2] = to[2] + move.from[3] else slots[move.to[1]][move.to[2]] = { move.id, move.from[3] } end
+				table.remove(moves, i)
+			else
 			if to then to[2] = to[2] + move.from[3] else slots[move.to[1]][move.to[2]] = { from[1], move.from[3] } end
 			assert(Slot(unpack(move.to))[1] == from[1] and Slot(unpack(move.to))[2] <= 100, "bad place")
 			from[2], from.locked = from[2] - move.from[3], nil
 			if from[2] == 0 then slots[move.from[1]][move.from[2]] = nil end
 			table.remove(moves, i)
+			end
 		end
 	end
 	f()
@@ -617,7 +632,7 @@ Same(#printed, 1, "one chat line"); Same(printed[1]:find("Stored in the warband 
 Same(Bank({ { 10, 20 } }), "10x20 - - - - - - - -", "stored only once")
 Fire("CHAT_MSG_LOOT", herb .. "30."); Bank({}); Same(Bank({ { 10, 30 } }), "10x30 - - - - - - - -", "looted ones were sold")
 ns.SetSetting("warbankSource", "bags"); ns.SetSetting("warbankKeep", 20); ns.SetSetting("warbankChat", false)
-Same(Bank({ { 10, 60 }, { 10, 100 }, { 30, 15 } }, { { 10, 90 } }), "- 10x20 30x15 10x100 - - 10x100 10x30 -", "fills stacks, keeps some")
+Same(Bank({ { 10, 60 }, { 10, 100 }, { 30, 15 } }, { { 10, 90 } }), "10x20 - 30x15 10x100 - - 10x100 10x30 -", "fills stacks, keeps some")
 Same(#printed, 0, "no chat line")
 ns.SetSetting("warbankKeep", 0); ns.SetSetting("warbankKind", "ore")
 Same(Bank({ { 10, 60 }, { 30, 15 }, { 30, 9, bound = true } }), "10x60 - 30x9 - - - 30x15 - -", "only ore, nothing bound")
@@ -655,12 +670,23 @@ ns.TakeOutNow(); Same(#printed, 0, "nothing without a bank")
 Same(Bank({ { 1, 1 }, { 1, 1 }, { 10, 95 } }, { { 10, 80 } }), "1x1 1x1 10x100 10x75 - - - - -", "full bags")
 Same(printed[#printed]:find("Your bags have no room", 1, true) ~= nil, true, "says that the bags are full")
 ns.SetSetting("warbankStore", true); ns.SetSetting("warbankKind", "both"); alchemy[10] = 40
-Same(Bank({ { 10, 60 }, { 30, 5 } }), "10x40 - - - - - 10x20 30x5 -", "stores only what is above the list")
+Same(Bank({ { 10, 60 }, { 30, 5 } }), "10x40 - - - - - 30x5 10x20 -", "stores only what is above the list")
 Same(Bank({ { 10, 10 }, { 30, 5 } }, { { 10, 80 } }), "10x40 - - 10x50 - - 30x5 - -", "stores and takes out")
 reagentSlots = 1; local plain = C_Item.GetItemInfo
 C_Item.GetItemInfo = function() return "n", nil, 1, 1, 1, "", "", 1, "", 1, 1, 1, 1, 1, 1, nil, true end
 ns.SetSetting("warbankStore", false); Same(Bank({}, { { 10, 90 } }), "- - - 10x50 - - - - -", "a reagent"); Same(Slot(5, 1)[2], 40, "into the reagent bag")
 C_Item.GetItemInfo = plain; reagentSlots = 0
+
+-- The bank shows what arrives later than the bags do
+ns.SetSetting("warbankStore", true); ns.SetSetting("warbankSource", "bags"); ns.SetSetting("warbankKeep", 20); ns.SetSetting("warbankKind", "both")
+alchemy[10] = nil; late = true
+Same(Bank({ { 10, 60 }, { 30, 50 } }), "10x20 30x20 - - - - 10x40 30x30 -", "waits until the bank shows it"); Same(splitErrors, 0, "no errors")
+late, refuse = false, { 13, 1 }
+Same(Bank({ { 10, 60 } }), "10x20 - - - - - - 10x40 -", "tries another place after an error"); Same(splitErrors, 2, "a split and a stack failed")
+refuse = nil; noSplit = true; splitErrors = 0
+Same(Bank({ { 10, 60 }, { 30, 50 } }), "10x20 30x20 - - - - 10x40 30x30 -", "splits in the bags if it has to"); Same(splitErrors, 1, "tries it only once")
+noSplit = false
+refuse = nil; alchemy[10] = 40; ns.SetSetting("warbankStore", false); ns.SetSetting("warbankKeep", 0)
 
 -- The window for the list
 SlashCmdList.FARMSCOUT("bank")
