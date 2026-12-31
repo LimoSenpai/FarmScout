@@ -3,6 +3,7 @@
 local _, ns = ...
 
 local ADDON = "GatherMate2_Data"
+local NEEDS = "GatherMate2" -- Without it, the game doesn't load the data
 local TABLES = { herb = "GatherMateData2HerbDB", ore = "GatherMateData2MineDB" }
 
 local isLoaded -- Nil until it was tried
@@ -10,7 +11,7 @@ local isDelayed = false -- Wanted during a fight
 local byMap = { herb = {}, ore = {} } -- What was read so far
 
 function ns.HasKnownPlaces()
-	return C_AddOns.DoesAddOnExist(ADDON)
+	return C_AddOns.DoesAddOnExist(ADDON) and C_AddOns.DoesAddOnExist(NEEDS)
 end
 
 -- The addon waits until something asks for it. It is large, so that takes a moment, and

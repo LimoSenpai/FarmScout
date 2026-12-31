@@ -6,6 +6,8 @@ local VIEW_WIDTH, VIEW_HEIGHT = 474, 316
 local WINDOW_WIDTH, WINDOW_HEIGHT = 860, 480
 local MAX_ZOOM, ZOOM_STEP = 6, 1.25
 local ROW_HEIGHT = 28
+local NO_ENEMIES = "No enemy areas here yet. They show where you got into two fights or more during a session. Fights that start when you gather don't count."
+local OTHER_ADDON = "Optional: with the addons GatherMate2 and GatherMate2_Data, you also get a route in zones where you haven't farmed."
 
 local tab = { label = "Route" }
 ns.tabs.route = tab
@@ -385,7 +387,8 @@ function tab:Paint()
 	end
 	if not mapID then
 		self.title:SetText("No route yet")
-		self.note:SetText("Start a session and gather herbs or ore. Your route shows after three areas in a zone.")
+		self.note:SetText("Start a session and gather herbs or ore. Your route shows after three areas in a zone."
+			.. (ns.HasKnownPlaces() and "" or "\n\n" .. OTHER_ADDON))
 		return
 	end
 
@@ -402,8 +405,25 @@ function tab:Paint()
 	self.stops:SetText(route and #route.stops or 0)
 	self.length:SetText(route and BreakUpLargeNumbers(math.floor(route.length + 0.5)) .. " yards" or "–")
 	self.visits:SetText(route and route.visits or 0)
-	local known = route and route.hasKnown and "\nIt also counts places from GatherMate2_Data." or ""
-	self.note:SetText((route and "The route goes through your richest areas, not to exact spots. Bigger dots: more value for your time." .. known
-		or "Your route shows after you gathered this in three areas of the zone.")
-		.. "\nYellow to red: how often and how long you fought there.\nTurn the mouse wheel to zoom, and drag the map to move it.")
+	local notes = {}
+	if route then
+		table.insert(notes, "The route goes through your richest areas, not to exact spots. Bigger dots: more value for your time.")
+	else
+		table.insert(notes, "Your route shows after you gathered this in three areas of the zone.")
+	end
+	if route and route.hasKnown then
+		table.insert(notes, "It also counts places from GatherMate2_Data.")
+	end
+	if ns.GetSetting("routeEnemies") then
+		if next(ns.GetEnemyAreas(mapID)) then
+			table.insert(notes, "Yellow to red: how often and how long you fought there.")
+		else
+			table.insert(notes, NO_ENEMIES)
+		end
+	end
+	table.insert(notes, "Turn the mouse wheel to zoom, and drag the map to move it.")
+	if not ns.HasKnownPlaces() then
+		table.insert(notes, "\n" .. OTHER_ADDON)
+	end
+	self.note:SetText(table.concat(notes, "\n"))
 end

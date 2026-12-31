@@ -415,7 +415,11 @@ tab.next.scripts.OnClick(); Same(tab.title.text, "Map 8", "next zone")
 local function Pick() tab.controls[1].scripts.OnClick(tab.controls[1]); ns.Refresh() end
 Pick(); Same(ns.GetSetting("routeKind"), "herb", "herbs only"); Same(tab.stops.text, "3", "without ore")
 Pick(); Same(tab.stops.text, "0", "too little ore"); Pick()
-Same(tab.stops.text, "4", "stops shown"); Same(tab.length.text, "4800 yards", "length shown")
+Same(tab.stops.text, "4", "stops shown")
+local function Says(text) return tab.note.text:find(text, 1, true) ~= nil end
+Same(Says("Yellow to red"), true, "explains the colors"); Same(Says("Optional: with the addons GatherMate2"), true, "tells of GatherMate2")
+local combat = FarmScoutDB.combat[8]; FarmScoutDB.combat[8] = nil; ns.Refresh(); Same(Says("No enemy areas here yet"), true, "says that there are none"); FarmScoutDB.combat[8] = combat
+hasData = true; ns.Refresh(); Same(Says("Optional"), false, "not once it is there"); hasData = false; ns.Refresh(); Same(tab.length.text, "4800 yards", "length shown")
 Same(Shown(textures, "glow.png"), 1, "red area"); Same(Shown(textures, "switch-knob") >= 8, true, "dots"); Same(Shown(lines) > 20, true, "dashes")
 tab.controls[2].scripts.OnClick(tab.controls[2]); ns.Refresh(); Same(Shown(textures, "glow.png"), 0, "enemy areas off")
 ns.SetSetting("routeEnemies", true); ns.SetSetting("routeSpots", true); ns.SetSetting("routeSpots", false)
