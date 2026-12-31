@@ -647,7 +647,7 @@ ns.ToggleNews(); Same(News():IsShown(), false, "news closes")
 -- The notes that ship. Between releases the addon's version is ahead of theirs
 local testNotes = notes; notes = false
 FarmScoutDB = { seenVersion = "v0.4.0" }; ns = Load()
-Same(News():IsShown(), true, "the real notes show"); Same(#News().rows, 8, "all real notes listed")
+Same(News():IsShown(), true, "the real notes show"); Same(#News().rows, 11, "all real notes listed")
 local toc = io.open("FarmScout.toc"):read("*a")
 local function Number(version)
 	local major, minor, patch = version:match("(%d+)%.(%d+)%.(%d+)")
