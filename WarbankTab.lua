@@ -34,6 +34,18 @@ end
 local function AddBox(parent, width)
 	local pane = UI.Pane(parent)
 	pane:SetSize(width, 22)
+	-- Darker than the pane around it, so that it looks like something to type in
+	local fill = pane:CreateTexture(nil, "BORDER")
+	fill:SetColorTexture(0, 0, 0, 0.45)
+	fill:SetPoint("TOPLEFT", 1, -1)
+	fill:SetPoint("BOTTOMRIGHT", -1, 1)
+	for _, y in ipairs({ "TOP", "BOTTOM" }) do
+		local line = pane:CreateTexture(nil, "ARTWORK")
+		line:SetColorTexture(1, 1, 1, 0.2)
+		line:SetPoint(y .. "LEFT")
+		line:SetPoint(y .. "RIGHT")
+		line:SetHeight(1)
+	end
 	local box = CreateFrame("EditBox", nil, pane)
 	box:SetPoint("TOPLEFT", 7, 0)
 	box:SetPoint("BOTTOMRIGHT", -7, 0)
@@ -284,15 +296,14 @@ function tab:Paint()
 
 	local found = {}
 	for itemID, count in pairs(ns.db.warbank or {}) do
-		-- Gear and other single things are not what this is for
-		if (C_Item.GetItemMaxStackSizeByID(itemID) or 2) > 1 and (search == "" or ns.DescribeItem(itemID):lower():find(search, 1, true)) then
+		if ns.IsReagent(itemID) and (search == "" or ns.DescribeItem(itemID):lower():find(search, 1, true)) then
 			found[itemID] = count
 		end
 	end
 	tab.bank:Show(Entries(found, function(name, _, count)
 		return { name, BreakUpLargeNumbers(count) }
 	end), BANK_WIDTH, nil, not ns.db.warbank and "Open a bank once, so that FarmScout knows what is in it."
-		or search ~= "" and "Nothing with this name." or "There is nothing in it that can be stacked.")
+		or search ~= "" and "Nothing with this name." or "There are no reagents in it.")
 
 	local inBags = ns.CountBags()
 	local entries = Entries(ns.GetTakeOut(picked), function(name, itemID)

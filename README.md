@@ -46,11 +46,11 @@ FarmScout can put what you gathered into the warband bank when you open a bank. 
 
 It fills up stacks that are already in the bank first. After that it uses empty slots, in tabs that you set to reagents before others. Items that can still be refunded stay in your bags. Loot that the game hides from addons, as it can in instances, doesn't count as looted.
 
-FarmScout can also take items out, for example materials for a crafter. Each crafting profession has its own list, for all your characters that have it at the highest level. The lists are on the Warband bank tab. Click an item from the warband bank to add it, or drop one from your bags on the list, and type how many of it to have in the bags. When one of these characters opens a bank, FarmScout takes out what is missing. "Take out now" does the same while the bank is open. An empty list takes nothing out. Storing leaves the amounts on the list in the bags of these characters.
+FarmScout can also take items out, for example materials for a crafter. Each crafting profession has its own list, for all your characters that have it at the highest level. The lists are on the Warband bank tab. The tab shows the reagents in the warband bank. Click one to add it, or drop one from your bags on the list, and type how many of it to have in the bags. When one of these characters opens a bank, FarmScout takes out what is missing. "Take out now" does the same while the bank is open. An empty list takes nothing out. Storing leaves the amounts on the list in the bags of these characters.
 
 The highest level is the one in the game's professions book, such as 100/100 in the newest expansion that the character has learned. If a character has two such professions with the same item, the larger amount counts.
 
-The list shows the warband bank as it was when you last opened a bank, without items that don't stack, such as gear.
+The list shows the warband bank as it was when you last opened a bank, only with what professions need.
 
 ## Map HUD
 

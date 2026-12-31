@@ -705,6 +705,8 @@ takeOut.crafts[1].scripts.OnClick()
 Same(takeOut.now.enabled, false, "nothing to take out from without a bank")
 ns.db.warbank = { [10] = 90, [30] = 5 }; ns.RefreshTakeOut()
 Same(takeOut.bank.rows[2]:IsShown(), true, "what is in the bank")
+C_Item.GetItemInfo = function() return "n" end; ns.db.warbank[20] = 3; ns.RefreshTakeOut()
+Same(takeOut.bank.rows[3] and takeOut.bank.rows[3]:IsShown() or false, false, "only reagents"); C_Item.GetItemInfo = plain
 takeOut.bank.rows[2].scripts.OnClick(takeOut.bank.rows[2]); Same(alchemy[30], 100, "a click adds it")
 local row = takeOut.list.rows[2]; Same(row.itemID, 30, "the new row")
 row.amount.box:SetText("250"); row.amount.box.scripts.OnEditFocusLost(row.amount.box); Same(alchemy[30], 250, "types an amount")

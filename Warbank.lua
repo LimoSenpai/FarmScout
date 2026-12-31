@@ -42,12 +42,17 @@ local function IsReagent(itemID)
 	return select(6, C_Item.GetItemInfoInstant(itemID)) == Enum.ItemClass.Tradegoods
 end
 
+-- What professions need
+function ns.IsReagent(itemID)
+	return ns.GetGatherKind(itemID) ~= nil or IsReagent(itemID)
+end
+
 local function IsWanted(itemID)
 	local wanted, kind = ns.GetSetting("warbankKind"), ns.GetGatherKind(itemID)
 	if wanted == "all" then
 		return IsMaterial(itemID)
 	elseif wanted == "reagents" then
-		return kind ~= nil or IsReagent(itemID)
+		return ns.IsReagent(itemID)
 	end
 	return kind ~= nil and (wanted == "both" or wanted == kind)
 end
