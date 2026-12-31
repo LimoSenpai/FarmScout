@@ -106,6 +106,12 @@ local function NameOf(craft)
 	return name and name ~= "" and name or craft.name
 end
 
+-- The picture that the game shows for a profession today, as in CraftWright
+local function IconOf(craft)
+	local GetTexture = C_TradeSkillUI.GetTradeSkillTexture
+	return GetTexture and GetTexture(craft.id) or "Interface\\Icons\\UI_Profession_" .. craft.name
+end
+
 local function Pick(craftID)
 	-- An amount that is being typed belongs to the list before
 	for _, row in ipairs(tab.list.rows) do
@@ -123,7 +129,7 @@ local function AddCrafts(pane)
 		button:SetSize(22, 22)
 		button:SetPoint("TOPLEFT", 10 + (i - 1) * 32, -7)
 		local icon = button:CreateTexture(nil, "ARTWORK")
-		icon:SetTexture("Interface\\Icons\\" .. craft.icon)
+		icon:SetTexture(IconOf(craft))
 		icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 		icon:SetAllPoints()
 		button.icon = icon

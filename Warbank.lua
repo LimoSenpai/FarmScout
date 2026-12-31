@@ -117,15 +117,15 @@ end
 
 -- The professions that make things, by the number of their skill line
 ns.CRAFTS = {
-	{ id = 171, name = "Alchemy", icon = "Trade_Alchemy" },
-	{ id = 164, name = "Blacksmithing", icon = "Trade_BlackSmithing" },
-	{ id = 333, name = "Enchanting", icon = "Trade_Engraving" },
-	{ id = 202, name = "Engineering", icon = "Trade_Engineering" },
-	{ id = 773, name = "Inscription", icon = "INV_Inscription_Tradeskill01" },
-	{ id = 755, name = "Jewelcrafting", icon = "INV_Misc_Gem_01" },
-	{ id = 165, name = "Leatherworking", icon = "INV_Misc_ArmorKit_17" },
-	{ id = 197, name = "Tailoring", icon = "Trade_Tailoring" },
-	{ id = 185, name = "Cooking", icon = "INV_Misc_Food_15" },
+	{ id = 171, name = "Alchemy" },
+	{ id = 164, name = "Blacksmithing" },
+	{ id = 333, name = "Enchanting" },
+	{ id = 202, name = "Engineering" },
+	{ id = 773, name = "Inscription" },
+	{ id = 755, name = "Jewelcrafting" },
+	{ id = 165, name = "Leatherworking" },
+	{ id = 197, name = "Tailoring" },
+	{ id = 185, name = "Cooking" },
 }
 
 -- The list of a profession, for all characters: amounts by item, to have in the bags.
