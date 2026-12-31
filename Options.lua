@@ -193,13 +193,17 @@ local function DescribeForLimoUI(group)
 	local list = {}
 	for _, setting in ipairs(Visible(group)) do
 		local entry = { name = setting.label, tooltip = setting.explanation }
-		entry.type = setting.choices and "choice" or "switch"
-		entry.reload = setting.needsReload
-		entry.get = function()
-			return ns.GetSetting(setting.key)
-		end
-		entry.set = function(value)
-			ns.SetSetting(setting.key, value)
+		if setting.button then
+			entry.type, entry.text, entry.onClick = "button", setting.button, setting.onClick
+		else
+			entry.type = setting.choices and "choice" or "switch"
+			entry.reload = setting.needsReload
+			entry.get = function()
+				return ns.GetSetting(setting.key)
+			end
+			entry.set = function(value)
+				ns.SetSetting(setting.key, value)
+			end
 		end
 		if setting.choices then
 			entry.choices = {}

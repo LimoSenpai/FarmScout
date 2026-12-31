@@ -4,6 +4,7 @@
 --   names        what the choices are called, if they need a name
 --   apply        runs after a change
 --   needsReload  the change only shows after a reload
+--   button       the text of a button, instead of a value; onClick runs with a click
 --   isHidden     whether to leave the setting out
 local _, ns = ...
 
@@ -192,11 +193,21 @@ ns.settings = {
 		explanation = "So many of each item always stay in your bags. Each quality counts as its own item.",
 	},
 	{
+		key = "warbankList",
+		group = "warbank",
+		button = "Choose items",
+		onClick = function()
+			ns.ToggleTakeOut()
+		end,
+		label = "Take items out",
+		explanation = "Each character has a list of items to have in the bags, such as materials for a crafter. When you open a bank, FarmScout takes out what is missing. An empty list takes nothing out.",
+	},
+	{
 		key = "warbankChat",
 		group = "warbank",
 		default = true,
 		label = "Say it in chat",
-		explanation = "A chat line lists what was stored.",
+		explanation = "A chat line lists what was stored or taken out.",
 	},
 	{
 		key = "worldMap",

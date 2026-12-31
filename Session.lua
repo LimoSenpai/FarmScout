@@ -347,6 +347,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 			db.gathers = db.gathers or {} -- Per map, see ns.AddGather
 			db.sharedUntil = db.sharedUntil or 0 -- Gathers up to this time were sent, see Share.lua
 			db.looted = db.looted or {} -- Per character, see Warbank.lua
+			db.takeOut = db.takeOut or {} -- Per character, see TakeOut.lua
 			db.areas = db.areas or {} -- Per map, see Areas.lua
 			db.combat = db.combat or {} -- Per map, see Fights.lua. Before 1.0.0 it was db.fights,
 			-- which also counted the enemies that spawn from herbs and ore

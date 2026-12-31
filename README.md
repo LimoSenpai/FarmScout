@@ -10,6 +10,7 @@ Open the window with the minimap button or `/farmscout`. It has four tabs: this 
 - `/farmscout hud` opens and closes the map HUD. You can also set a key for it in the game's key bindings, under AddOns.
 - `/farmscout route` shows your route on the zone's map. It is on the world map too: the FarmScout button beside the map has a menu for what you see there.
 - `/farmscout share` opens the window for sharing your spots.
+- `/farmscout bank` opens the list of items to take out of the warband bank.
 - `/farmscout options` opens the options.
 
 A session goes on after a relog or `/reload`. Only time in the game counts. In an instance, such as a dungeon or a delve, it pauses by itself, because the game can hide loot from addons there. It goes on when you leave. If you farm in instances, click Resume there or turn this off in the options.
@@ -41,9 +42,13 @@ FarmScout can put what you gathered into the warband bank when you open a bank. 
 - what to store: herbs and ore, only one of them, or all materials (also cloth, leather, meat, fish and elements).
 - how much of it: only what this character looted since it was last stored, or everything of that kind in the bags.
 - how many of each item always stay in your bags.
-- whether a chat line lists what was stored.
+- whether a chat line lists what was stored or taken out.
 
 It fills up stacks that are already in the bank first. After that it uses empty slots, in tabs that you set to reagents before others. Items that can still be refunded stay in your bags. Loot that the game hides from addons, as it can in instances, doesn't count as looted.
+
+FarmScout can also take items out, for example materials for a crafter. Each character has its own list, which you open with "Choose items" in the options or `/farmscout bank`. Click an item from the warband bank to add it, or drop one from your bags on the list, and type how many of it to have in the bags. When this character opens a bank, FarmScout takes out what is missing. "Take out now" does the same while the bank is open. An empty list takes nothing out. Storing leaves the amounts on the list in your bags.
+
+The list shows the warband bank as it was when you last opened a bank, without items that don't stack, such as gear.
 
 ## Map HUD
 

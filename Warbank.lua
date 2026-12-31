@@ -1,16 +1,20 @@
--- Puts gathered items into the warband bank when the player opens a bank, if they want that.
--- The items are picked up and put down one by one, as a player would, because an amount can
--- have to stay in the bags. The next one waits until the game has moved the last.
+-- What happens when the player opens a bank, if they want it: gathered items go into the
+-- warband bank, and what this character needs comes out of it (the list is in TakeOut.lua).
+-- The items are picked up and put down one by one, as a player would, because it is often
+-- only a part of a stack. The next one waits until the game has moved the last.
 local _, ns = ...
 
-local LAST_BAG = 5 -- 0 is the backpack, 5 the reagent bag
+local LAST_BAG, REAGENT_BAG = 5, 5 -- 0 is the backpack
 local STEP = 0.2 -- Seconds from one move to the next
 local MAX_WAITS = 25 -- Steps in a row without a move, before giving up
-local MAX_NAMES = 5 -- In the chat line
+local MAX_NAMES = 5 -- In a chat line
 local OTHER_KINDS = { [5] = true, [6] = true, [8] = true, [10] = true } -- Cloth, leather, food and fish, elements
 
 local isOpen = false
-local run -- What is being stored: plan and before (amounts by item), waits and isFull
+local lastShort -- What the chat said last about items that are missing
+-- What is being moved: store and take (amounts by item), short (what the bank has too little
+-- of), before (what was in the bags), waits, isBankFull and areBagsFull
+local run
 
 -------------------------------------------------------------------------------
 -- What to store
@@ -46,36 +50,67 @@ function ns.AddLooted(itemID, count)
 	end
 end
 
--- Calls callback(bag, slot, info) for each stack in the bags that the warband bank takes.
-local function EachStack(callback)
-	for bag = 0, LAST_BAG do
-		for slot = 1, C_Container.GetContainerNumSlots(bag) do
-			local info = C_Container.GetContainerItemInfo(bag, slot)
-			if info and info.itemID then
-				local place = ItemLocation:CreateFromBagAndSlot(bag, slot)
-				-- What can still be refunded would lose that
-				if C_Bank.IsItemAllowedInBankType(Enum.BankType.Account, place) and not C_Item.CanBeRefunded(place) then
-					callback(bag, slot, info)
-				end
-			end
+local function EachStackIn(bag, callback)
+	for slot = 1, C_Container.GetContainerNumSlots(bag) do
+		local info = C_Container.GetContainerItemInfo(bag, slot)
+		if info and info.itemID then
+			callback(bag, slot, info)
 		end
 	end
 end
 
-local function CountBags()
+-- These call callback(bag, slot, info) for each stack.
+local function EachInBags(callback)
+	for bag = 0, LAST_BAG do
+		EachStackIn(bag, callback)
+	end
+end
+
+local function EachInBank(callback)
+	for _, tab in ipairs(C_Bank.FetchPurchasedBankTabIDs(Enum.BankType.Account)) do
+		EachStackIn(tab, callback)
+	end
+end
+
+-- Only what the warband bank takes
+local function EachToStore(callback)
+	EachInBags(function(bag, slot, info)
+		local place = ItemLocation:CreateFromBagAndSlot(bag, slot)
+		-- What can still be refunded would lose that
+		if C_Bank.IsItemAllowedInBankType(Enum.BankType.Account, place) and not C_Item.CanBeRefunded(place) then
+			callback(bag, slot, info)
+		end
+	end)
+end
+
+local function Count(Each)
 	local counts = {}
-	EachStack(function(_, _, info)
+	Each(function(_, _, info)
 		counts[info.itemID] = (counts[info.itemID] or 0) + info.stackCount
 	end)
 	return counts
 end
 
--- How many of each item to store, or nil if there is nothing.
-local function Plan(counts)
-	local plan, keep, looted = {}, ns.GetSetting("warbankKeep"), Looted()
-	for itemID, count in pairs(counts) do
+function ns.CountBags()
+	return Count(EachInBags)
+end
+
+-- What this character takes out: amounts by item, to have that many in the bags.
+function ns.GetTakeOut()
+	local me = UnitGUID("player")
+	ns.db.takeOut[me] = ns.db.takeOut[me] or {}
+	return ns.db.takeOut[me]
+end
+
+-- How many of each item to store. What this character takes out stays in the bags.
+local function PlanStore()
+	local plan, looted, needed = {}, Looted(), ns.GetTakeOut()
+	if not ns.GetSetting("warbankStore") then
+		return plan
+	end
+	for itemID, count in pairs(Count(EachToStore)) do
 		if IsWanted(itemID) then
-			local amount = count - keep
+			local amount = count - math.max(ns.GetSetting("warbankKeep"), needed[itemID] or 0)
 			if ns.GetSetting("warbankSource") == "looted" then
 				amount = math.min(amount, looted[itemID] or 0)
 			end
@@ -84,7 +119,23 @@ local function Plan(counts)
 			end
 		end
 	end
-	return next(plan) and plan or nil
+	return plan
+end
+
+-- How many of each item to take out, and how many are missing for that.
+local function PlanTake(inBags, inBank)
+	local plan, short = {}, {}
+	for itemID, wanted in pairs(ns.GetTakeOut()) do
+		local missing = wanted - (inBags[itemID] or 0)
+		local amount = math.min(missing, inBank[itemID] or 0)
+		if amount > 0 then
+			plan[itemID] = amount
+		end
+		if missing > amount and missing > 0 then
+			short[itemID] = missing - math.max(amount, 0)
+		end
+	end
+	return plan, short
 end
 
 -------------------------------------------------------------------------------
@@ -109,7 +160,7 @@ local function GetTabs()
 end
 
 -- Returns tab, slot and how many fit there: a stack that isn't full, or else an empty slot.
-local function FindPlace(itemID)
+local function FindInBank(itemID)
 	local size = C_Item.GetItemMaxStackSizeByID(itemID) or 1
 	local emptyTab, emptySlot
 	for _, tab in ipairs(GetTabs()) do
@@ -127,13 +178,37 @@ local function FindPlace(itemID)
 	return emptyTab, emptySlot, size
 end
 
+-- The same in the bags. The reagent bag comes first, and only takes reagents. Bags for one
+-- profession are left alone.
+local function FindInBags(itemID)
+	local size = C_Item.GetItemMaxStackSizeByID(itemID) or 1
+	local isReagent = select(17, C_Item.GetItemInfo(itemID))
+	local emptyBag, emptySlot
+	for i = 0, LAST_BAG do
+		local bag = (i + REAGENT_BAG) % (LAST_BAG + 1)
+		local _, family = C_Container.GetContainerNumFreeSlots(bag)
+		for slot = 1, C_Container.GetContainerNumSlots(bag) do
+			local info = C_Container.GetContainerItemInfo(bag, slot)
+			if not info then
+				local fits = bag == REAGENT_BAG and isReagent or bag ~= REAGENT_BAG and (family or 0) == 0
+				if fits and not emptyBag then
+					emptyBag, emptySlot = bag, slot
+				end
+			elseif info.itemID == itemID and info.stackCount < size and not info.isLocked then
+				return bag, slot, size - info.stackCount
+			end
+		end
+	end
+	return emptyBag, emptySlot, size
+end
+
 -------------------------------------------------------------------------------
--- Storing it
+-- Moving it
 -------------------------------------------------------------------------------
 
-local function Report(stored, isFull)
+local function Names(counts)
 	local parts, more = {}, 0
-	for itemID, count in pairs(stored) do
+	for itemID, count in pairs(counts) do
 		if #parts < MAX_NAMES then
 			local _, link = C_Item.GetItemInfo(itemID)
 			table.insert(parts, count .. " " .. (link or "of item " .. itemID))
@@ -141,12 +216,30 @@ local function Report(stored, isFull)
 			more = more + 1
 		end
 	end
-	if #parts > 0 and ns.GetSetting("warbankChat") then
-		ns.Print("Stored in the warband bank: " .. table.concat(parts, ", ")
-			.. (more > 0 and " and " .. more .. " more." or "."))
+	table.sort(parts)
+	return table.concat(parts, ", ") .. (more > 0 and " and " .. more .. " more" or "") .. "."
+end
+
+local function Report(stored, taken, ended)
+	if ns.GetSetting("warbankChat") then
+		if next(stored) then
+			ns.Print("Stored in the warband bank: " .. Names(stored))
+		end
+		if next(taken) then
+			ns.Print("Taken out of the warband bank: " .. Names(taken))
+		end
+		-- Not each time a bank opens, if it is still the same
+		local short = next(ended.short) and Names(ended.short)
+		if short and short ~= lastShort then
+			ns.Print("The warband bank has too little. Still missing: " .. short)
+		end
+		lastShort = short
 	end
-	if isFull then
+	if ended.isBankFull then
 		ns.Print("The warband bank has no room for the rest of your gathered items.")
+	end
+	if ended.areBagsFull then
+		ns.Print("Your bags have no room for the rest of your list.")
 	end
 end
 
@@ -158,92 +251,125 @@ local function TakeOff(looted, before, stored)
 	end
 end
 
-local function Finish()
-	local before, isFull, stored = run.before, run.isFull, {}
-	run = nil
-	local after = CountBags()
-	for itemID, count in pairs(before) do
-		local left = after[itemID] or 0
-		if left < count then
-			stored[itemID] = count - left
-		end
-	end
-	TakeOff(Looted(), before, stored)
-	Report(stored, isFull)
+-- Remembers what is in the warband bank, for the list of items to take out.
+local function Remember(inBank)
+	ns.db.warbank = inBank or Count(EachInBank)
+	ns.RefreshTakeOut()
 end
 
--- Moves one stack or a part of it. Returns false while the game is still busy with the last
--- one, or while the player is holding something.
-local function MoveOne()
+-- isGone: the bank is closed, so that nothing can be read from it
+local function Finish(isGone)
+	local ended, stored, taken = run, {}, {}
+	run = nil
+	local after = ns.CountBags()
+	for itemID in pairs(ended.wasStoring) do
+		local gone = (ended.before[itemID] or 0) - (after[itemID] or 0)
+		stored[itemID] = gone > 0 and gone or nil
+	end
+	for itemID in pairs(ended.wasTaking) do
+		local new = (after[itemID] or 0) - (ended.before[itemID] or 0)
+		taken[itemID] = new > 0 and new or nil
+	end
+	TakeOff(Looted(), ended.before, stored)
+	Report(stored, taken, ended)
+	if isGone then
+		ns.RefreshTakeOut()
+	else
+		Remember()
+	end
+end
+
+-- Whether the game is still busy with the last move
+local function IsBusy()
+	local isBusy = false
+	local function Check(_, _, info)
+		isBusy = isBusy or info.isLocked
+	end
+	EachInBags(Check)
+	EachInBank(Check)
+	return isBusy
+end
+
+-- Moves one stack or a part of it. plan: the amounts that are left, Each: goes through the
+-- stacks to take from, Find: looks for a place. Returns false if there is no room.
+local function MoveOne(plan, Each, Find)
 	local bag, slot, itemID, amount
-	local isBusy = GetCursorInfo() ~= nil
-	EachStack(function(atBag, atSlot, info)
-		if info.isLocked then
-			isBusy = true
-		elseif not bag and run.plan[info.itemID] then
+	Each(function(atBag, atSlot, info)
+		if not bag and plan[info.itemID] then
 			bag, slot, itemID, amount = atBag, atSlot, info.itemID, info.stackCount
 		end
 	end)
-	if isBusy then
+	if not bag then
+		wipe(plan) -- The player moved the rest
+		return true
+	end
+	local toBag, toSlot, room = Find(itemID)
+	if not toBag then
+		plan[itemID] = nil
 		return false
-	elseif not bag then
-		run.plan = {} -- The player took the rest away
-		return true
 	end
-	local tab, tabSlot, room = FindPlace(itemID)
-	if not tab then
-		run.plan[itemID] = nil
-		run.isFull = true
-		return true
-	end
-	local count = math.min(amount, run.plan[itemID], room)
+	local count = math.min(amount, plan[itemID], room)
 	if count == amount then
 		C_Container.PickupContainerItem(bag, slot)
 	else
 		C_Container.SplitContainerItem(bag, slot, count)
 	end
-	C_Container.PickupContainerItem(tab, tabSlot)
+	C_Container.PickupContainerItem(toBag, toSlot)
 	if GetCursorInfo() then
-		ClearCursor() -- The bank didn't take it
+		ClearCursor() -- The game didn't take it
 	end
-	run.plan[itemID] = run.plan[itemID] > count and run.plan[itemID] - count or nil
+	plan[itemID] = plan[itemID] > count and plan[itemID] - count or nil
 	return true
-end
-
-local function IsSettled()
-	local isSettled = true
-	EachStack(function(_, _, info)
-		isSettled = isSettled and not info.isLocked
-	end)
-	return isSettled
 end
 
 local function Step(thisRun)
 	if run ~= thisRun then
 		return
 	end
-	local isDone = next(run.plan) == nil
-	if isDone and IsSettled() or run.waits > MAX_WAITS or not C_Bank.CanUseBank(Enum.BankType.Account) then
-		return Finish()
+	if not C_Bank.CanUseBank(Enum.BankType.Account) then
+		return Finish(true)
 	end
-	run.waits = not isDone and MoveOne() and 0 or run.waits + 1
+	-- While the player is holding something, nothing can be moved.
+	if IsBusy() or GetCursorInfo() then
+		run.waits = run.waits + 1
+		if run.waits > MAX_WAITS then
+			return Finish()
+		end
+	else
+		run.waits = 0
+		if next(run.store) then
+			run.isBankFull = not MoveOne(run.store, EachToStore, FindInBank) or run.isBankFull
+		elseif next(run.take) then
+			run.areBagsFull = not MoveOne(run.take, EachInBank, FindInBags) or run.areBagsFull
+		else
+			return Finish()
+		end
+	end
 	C_Timer.After(STEP, function()
 		Step(thisRun)
 	end)
 end
 
-local function Start()
-	if run or not isOpen or not ns.GetSetting("warbankStore") or not C_Bank.CanUseBank(Enum.BankType.Account) then
+function ns.IsWarbankOpen()
+	return isOpen and C_Bank.CanUseBank(Enum.BankType.Account)
+end
+
+local function Start(isOnlyTaking)
+	if run or not ns.IsWarbankOpen() then
 		return
 	end
-	local before = CountBags()
-	local plan = Plan(before)
-	if plan then
-		run = { plan = plan, before = before, waits = 0 }
-		Step(run)
-	else
-		TakeOff(Looted(), before, {})
-	end
+	local before, inBank = ns.CountBags(), Count(EachInBank)
+	Remember(inBank)
+	local store = isOnlyTaking and {} or PlanStore()
+	local take, short = PlanTake(before, inBank)
+	run = { store = store, take = take, short = short, before = before, waits = 0,
+		wasStoring = CopyTable(store), wasTaking = CopyTable(take) }
+	Step(run)
+end
+
+function ns.TakeOutNow()
+	lastShort = nil -- Whoever clicks wants to know
+	Start(true)
 end
 
 -- A banker, or something that only opens the warband bank
@@ -259,8 +385,12 @@ eventFrame:SetScript("OnEvent", function(_, event, interaction)
 	isOpen = event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW"
 	if isOpen then
 		-- The game first has to load what is in the bank
-		C_Timer.After(0.5, Start)
+		C_Timer.After(0.5, function()
+			Start()
+		end)
 	elseif run then
-		Finish()
+		Finish(true)
+	else
+		ns.RefreshTakeOut()
 	end
 end)

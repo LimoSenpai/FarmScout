@@ -29,6 +29,7 @@ Utils\LimoUINews.lua
 Utils\ReleaseNotes.lua
 Waypoint.lua
 Window.lua
+TakeOut.lua
 Options.lua
 Minimap.lua
 Broker.lua
