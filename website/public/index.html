@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Send your spots to FarmScout</title>
+	<link rel="icon" href="/icon.png">
+	<link rel="stylesheet" href="/style.css">
+	<script type="module" src="/app.js"></script>
+</head>
+<body>
+<div class="page">
+	<a class="brand" href="/"><img src="/icon.png" alt="" width="40" height="40">FarmScout</a>
+	<main>
+		<noscript><p>This page needs JavaScript to read the spots in your link.</p></noscript>
+
+		<section id="start" hidden>
+			<div class="head">
+				<h1>Send your spots to FarmScout</h1>
+				<p id="intro">Help other players start with a good route. Your herb and ore spots can become part of the map that comes with the addon.</p>
+			</div>
+			<form id="paste">
+				<label for="code">Paste your code or link from the game</label>
+				<textarea id="code" spellcheck="false" autocomplete="off" required></textarea>
+				<p id="codeError" class="error" role="alert" hidden></p>
+				<button class="main">Show my spots</button>
+				<p class="small">Nothing is sent yet. You see your spots first.</p>
+			</form>
+		</section>
+
+		<section id="look" hidden>
+			<div class="head">
+				<h1 tabindex="-1">Send your spots to FarmScout</h1>
+				<p id="summary"></p>
+			</div>
+			<div class="finds">
+				<div>
+					<svg id="map" viewBox="0 0 1200 800" role="img"></svg>
+					<div class="key">
+						<span><svg aria-hidden="true" width="12" height="12"><circle class="herb" cx="6" cy="6" r="5"/></svg>Herb</span>
+						<span><svg aria-hidden="true" width="12" height="12"><path class="ore" d="M6 0l6 6-6 6-6-6z"/></svg>Ore</span>
+					</div>
+				</div>
+				<div>
+					<div id="zones" role="group" aria-label="Zones"></div>
+					<button id="send" class="main">Send my spots</button>
+					<div id="check"></div>
+					<p id="sendError" class="error" role="alert" hidden></p>
+					<p class="small">By sending, you agree that everyone may use these places freely as part of FarmScout. When you press the button, Cloudflare checks that you are not a bot. More on that under <a href="/privacy">Privacy</a>.</p>
+				</div>
+			</div>
+			<div class="two">
+				<div><h2>What gets sent</h2><p>Each place, which herb or ore it was, and how often you gathered it there.</p></div>
+				<div><h2>What doesn't</h2><p>Your character, realm, gold and play times. They aren't in your link at all.</p></div>
+			</div>
+		</section>
+
+		<section id="done" hidden>
+			<div class="head">
+				<h1 tabindex="-1">Thank you, your spots have arrived</h1>
+				<p id="received"></p>
+			</div>
+			<div class="narrow"><h2>Now, in the game</h2><p>Press "I sent them" in FarmScout. Your next link then holds only new places.</p></div>
+			<div class="narrow"><h2>What happens next</h2><p>Every collection is checked before it is used. A place joins the shared map once two collections have it, and comes with a later version of FarmScout.</p></div>
+			<div class="box narrow">
+				<h2>Changed your mind?</h2>
+				<p>Keep this number. With it you can delete your collection, and nobody can look it up for you later.</p>
+				<p id="number" class="number"></p>
+				<a href="/delete">Delete my collection</a>
+			</div>
+		</section>
+	</main>
+	<footer><a href="/privacy">Privacy</a><a href="/legal">Legal notice (Impressum)</a><a href="/delete">Delete a collection</a><a href="https://addons.wago.io/addons/farmscout">Get FarmScout</a></footer>
+</div>
+</body>
+</html>
