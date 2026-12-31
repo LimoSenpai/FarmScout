@@ -203,7 +203,7 @@ ns.settings = {
 			ns.Open("warbank")
 		end,
 		label = "Take items out",
-		explanation = "Each profession has a list of items for its crafters. When a character with this profession at the highest level opens a bank, FarmScout takes out what is missing in the bags. An empty list takes nothing out.",
+		explanation = "Each profession has a list of items for its crafters. When a character with this profession at the current expansion's highest level opens a bank, FarmScout takes out what is missing in the bags. An empty list takes nothing out.",
 	},
 	{
 		key = "warbankChat",

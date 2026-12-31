@@ -12,7 +12,15 @@ GetServerTime = function() return 1700000000 + now end
 UnitGUID = function() return "Player-1-A" end
 UnitName = function() return "Tester" end
 GetProfessions = function() end
-C_TradeSkillUI = { GetTradeSkillDisplayName = function(id) return "Craft " .. id end }
+local tradeLines = { [2871] = { "Khaz Algar Alchemy", 171 }, [2906] = { "Midnight Alchemy", 171 }, [2485] = { "Alchemy", 171 } }
+C_TradeSkillUI = {
+	GetTradeSkillDisplayName = function(id) return tradeLines[id] and tradeLines[id][1] or "Craft " .. id end,
+	GetAllProfessionTradeSkillLines = function() local ids = {}; for id in pairs(tradeLines) do ids[#ids + 1] = id end return ids end,
+	GetProfessionInfoBySkillLineID = function(id)
+		local line = tradeLines[id]
+		return line and { professionID = id, professionName = line[1], parentProfessionID = line[2], skillLevel = line[3] or 0, maxSkillLevel = line[4] or 0 }
+	end,
+}
 UnitClass = function() return "Priest", "PRIEST", 5 end
 GetRealmName = function() return "Realm" end
 issecretvalue = function() return secret end
@@ -645,10 +653,10 @@ Same(printed[1]:find("no room", 1, true) ~= nil, true, "says that it is full")
 canUse = false; Same(Bank({ { 30, 15 } }), "30x15 - - - - - - - -", "bank not available"); canUse = true
 cursor = { 0, 1, 1 }; Same(Bank({ { 30, 15 } }), "30x15 - - - - - - - -", "the player holds something"); Same(printed[1]:find("couldn't be moved", 1, true) ~= nil, true, "says that it gave up"); cursor = nil
 -- Taking out, for a profession at the highest level
-local level = 100
+local level, learned = 100, "Midnight Alchemy"
 GetProfessions = function() return nil, 4, nil, 5, nil end
 GetProfessionInfo = function(index)
-	if index == 4 then return "Alchemy", 1, level, 100, 1, 1, 171, 0, 1, 1, "Midnight Alchemy" end
+	if index == 4 then return "Alchemy", 1, level, 100, 1, 1, 171, 0, 1, 1, learned end
 	return "Fishing", 1, 100, 100, 1, 1, 356
 end
 local alchemy = ns.GetTakeOut(171)
@@ -659,7 +667,14 @@ alchemy[10] = 50
 Same(Bank({ { 10, 20 } }, { { 10, 90 } }), "10x50 - - 10x60 - - - - -", "fills up to the amount")
 Same(#printed, 1, "one line for taking out"); Same(printed[1]:find("Taken out of the warband bank: 30 ", 1, true) ~= nil, true, "taking out in the chat")
 level = 99; Same(Bank({}, { { 10, 90 } }), "- - - 10x90 - - - - -", "not at the highest level")
-level = 100; alchemy[10] = nil; ns.GetTakeOut(164)[10] = 50
+level, learned = 100, "Khaz Algar Alchemy"
+Same(Bank({}, { { 10, 90 } }), "- - - 10x90 - - - - -", "only an older expansion at the highest level")
+ns.SetSetting("warbankStore", true); ns.SetSetting("warbankSource", "bags"); ns.SetSetting("warbankKind", "both"); local keep = ns.GetSetting("warbankKeep"); ns.SetSetting("warbankKeep", 0)
+Same(Bank({ { 10, 30 } }), "- - - - - - 10x30 - -", "keeps nothing for the list then"); ns.SetSetting("warbankStore", false); ns.SetSetting("warbankKeep", keep)
+learned = nil; Same(Bank({}, { { 10, 90 } }), "- - - 10x90 - - - - -", "can't tell")
+learned = "Khaz Algar Alchemy"; tradeLines[2906][3], tradeLines[2906][4] = 100, 100
+Same(Bank({}, { { 10, 90 } }), "10x50 - - 10x40 - - - - -", "the newest part tells its own level"); tradeLines[2906][3] = nil
+learned = "Midnight Alchemy"; alchemy[10] = nil; ns.GetTakeOut(164)[10] = 50
 Same(Bank({}, { { 10, 90 } }), "- - - 10x90 - - - - -", "not this profession"); ns.GetTakeOut(164)[10] = nil; alchemy[10] = 50
 Same(Bank({ { 10, 70 } }, { { 10, 90 } }), "10x70 - - 10x90 - - - - -", "has enough")
 alchemy[10] = 150
@@ -698,6 +713,7 @@ SlashCmdList.FARMSCOUT("bank")
 local takeOut = ns.tabs.warbank
 Same(takeOut.name.text, "Craft 171", "opens with the profession of this character")
 Same(takeOut.level.text, "Midnight Alchemy 100/100: takes out here.", "at the highest level")
+learned = "Khaz Algar Alchemy"; ns.RefreshTakeOut(); Same(takeOut.level.text, "Midnight Alchemy not learned: takes nothing out.", "says why"); learned = "Midnight Alchemy"
 level = 62; ns.RefreshTakeOut(); Same(takeOut.level.text, "Midnight Alchemy 62/100: not yet.", "not yet"); level = 100
 takeOut.crafts[2].scripts.OnClick(); Same(takeOut.name.text, "Craft 164", "another profession")
 Same(takeOut.level.text:find("doesn't have", 1, true) ~= nil, true, "not learned"); Same(takeOut.list.rows[1]:IsShown(), false, "its own list")
