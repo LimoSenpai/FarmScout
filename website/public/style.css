@@ -26,8 +26,12 @@ p, li { color: var(--soft); }
 button, input, textarea { font: inherit; }
 
 .page { max-width: 1040px; min-height: 100vh; margin: 0 auto; padding: 20px 20px 28px; display: flex; flex-direction: column; gap: 28px; }
-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; }
-nav { display: flex; flex-wrap: wrap; gap: 4px 24px; font-size: 15px; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; }
+nav { display: flex; flex-wrap: wrap; gap: 10px; }
+nav a { display: flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: 10px; font-size: 16px; font-weight: 600; color: var(--text); text-decoration: none; }
+nav a:hover { border-color: var(--quiet); background: #1f2826; color: var(--text); }
+nav .get { border-color: var(--green); background: #24302c; color: var(--green); }
+nav .get:hover { border-color: var(--green); background: var(--green); color: #131a12; }
 .brand { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 700; color: var(--text); text-decoration: none; }
 .brand:hover { color: var(--text); }
 main { flex: 1; }
@@ -35,7 +39,7 @@ main > section, .stack { display: flex; flex-direction: column; gap: 28px; }
 .head { display: flex; flex-direction: column; gap: 8px; }
 .head p, .narrow { max-width: 640px; }
 footer { display: flex; flex-wrap: wrap; gap: 4px 24px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 15px; }
-footer a, nav a { padding: 10px 0; }
+footer a { padding: 10px 0; }
 
 .finds { display: flex; flex-wrap: wrap; gap: 28px; }
 .finds > :first-child { flex: 999 1 460px; min-width: 0; }
