@@ -29,13 +29,13 @@ Utils\LimoUINews.lua
 Utils\ReleaseNotes.lua
 Waypoint.lua
 Window.lua
-TakeOut.lua
 Options.lua
 Minimap.lua
 Broker.lua
 Route.lua
 RouteView.lua
 RouteTab.lua
+WarbankTab.lua
 WorldMap.lua
 Share.lua
 Map.lua

@@ -96,6 +96,7 @@ local function Fit(text, width)
 	text:SetTextScale(scale)
 	return scale
 end
+UI.Fit = Fit
 
 function UI.Tooltip(frame, title, line)
 	frame:SetScript("OnEnter", function(self)
@@ -404,7 +405,7 @@ local function SessionEntries(session, isShort)
 end
 
 -- A tab has either columns for a table, or Build(pane), Paint() and GetWindowSize() for
--- something else, such as RouteTab.lua.
+-- something else, such as RouteTab.lua and WarbankTab.lua.
 local tabs = {}
 ns.tabs = tabs
 
@@ -536,7 +537,7 @@ tabs.history = {
 	end,
 }
 
-local ORDER = { "session", "spots", "route", "history" }
+local ORDER = { "session", "spots", "route", "warbank", "history" }
 
 -------------------------------------------------------------------------------
 -- The window

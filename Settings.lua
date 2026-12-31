@@ -195,9 +195,12 @@ ns.settings = {
 	{
 		key = "warbankList",
 		group = "warbank",
-		button = "Choose items",
+		button = "Open lists",
 		onClick = function()
-			ns.ToggleTakeOut()
+			if FarmScoutOptions and FarmScoutOptions:IsShown() then
+				ns.ToggleOptions() -- It would be in front
+			end
+			ns.Open("warbank")
 		end,
 		label = "Take items out",
 		explanation = "Each profession has a list of items for its crafters. When a character with this profession at the highest level opens a bank, FarmScout takes out what is missing in the bags. An empty list takes nothing out.",

@@ -1,5 +1,5 @@
 -- What happens when the player opens a bank, if they want it: gathered items go into the
--- warband bank, and what this character needs comes out of it (the list is in TakeOut.lua).
+-- warband bank, and what this character needs comes out of it (the list is in WarbankTab.lua).
 -- The items are picked up and put down one by one, as a player would, because it is often
 -- only a part of a stack. The next one waits until the game has moved the last.
 local _, ns = ...

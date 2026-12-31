@@ -12,6 +12,7 @@ GetServerTime = function() return 1700000000 + now end
 UnitGUID = function() return "Player-1-A" end
 UnitName = function() return "Tester" end
 GetProfessions = function() end
+C_TradeSkillUI = { GetTradeSkillDisplayName = function(id) return "Craft " .. id end }
 UnitClass = function() return "Priest", "PRIEST", 5 end
 GetRealmName = function() return "Realm" end
 issecretvalue = function() return secret end
@@ -95,6 +96,7 @@ function Region:Hide()
 	if wasShown and self.scripts.OnHide then self.scripts.OnHide(self) end
 end
 function Region:SetShown(shown) if shown then self:Show() else self:Hide() end end
+function Region:IsVisible() return self.isShown and (not self.parent or not self.parent.IsVisible or self.parent:IsVisible()) end
 function Region:IsShown() return self.isShown end
 function Region:GetParent() return self.parent end
 function Region:SetParent(parent) self.parent = parent end
@@ -649,7 +651,6 @@ GetProfessionInfo = function(index)
 	if index == 4 then return "Alchemy", 1, level, 100, 1, 1, 171, 0, 1, 1, "Midnight Alchemy" end
 	return "Fishing", 1, 100, 100, 1, 1, 356
 end
-C_TradeSkillUI = { GetTradeSkillDisplayName = function(id) return "Craft " .. id end }
 local alchemy = ns.GetTakeOut(171)
 ns.SetSetting("warbankStore", false); ns.SetSetting("warbankChat", true)
 Same(Bank({}, { { 10, 90 } }), "- - - 10x90 - - - - -", "an empty list takes nothing out")
@@ -694,10 +695,10 @@ refuse = nil; alchemy[10] = 40; ns.SetSetting("warbankStore", false); ns.SetSett
 
 -- The window for the list
 SlashCmdList.FARMSCOUT("bank")
-local takeOut = named.FarmScoutTakeOut
+local takeOut = ns.tabs.warbank
 Same(takeOut.name.text, "Craft 171", "opens with the profession of this character")
-Same(takeOut.level.text, "For this character: Midnight Alchemy 100/100.", "at the highest level")
-level = 62; ns.RefreshTakeOut(); Same(takeOut.level.text, "Not yet for this character: Midnight Alchemy 62/100.", "not yet"); level = 100
+Same(takeOut.level.text, "Midnight Alchemy 100/100: takes out here.", "at the highest level")
+level = 62; ns.RefreshTakeOut(); Same(takeOut.level.text, "Midnight Alchemy 62/100: not yet.", "not yet"); level = 100
 takeOut.crafts[2].scripts.OnClick(); Same(takeOut.name.text, "Craft 164", "another profession")
 Same(takeOut.level.text:find("doesn't have", 1, true) ~= nil, true, "not learned"); Same(takeOut.list.rows[1]:IsShown(), false, "its own list")
 takeOut.crafts[1].scripts.OnClick()
@@ -711,12 +712,12 @@ row.amount.box:SetText(""); row.amount.box.scripts.OnEditFocusLost(row.amount.bo
 row.remove.scripts.OnClick(row.remove); Same(alchemy[30], nil, "the cross removes it"); Same(row:IsShown(), false, "and its row")
 GetCursorInfo = function() return cursor and "item", 30 end
 cursor = {}; takeOut.list.rows[1].scripts.OnReceiveDrag(); Same(alchemy[30], 100, "dropped on the list"); cursor = nil
-SlashCmdList.FARMSCOUT("bank"); Same(takeOut:IsShown(), false, "closes again")
+ns.Toggle(); takeOut.name.text = "old"; ns.RefreshTakeOut(); Same(takeOut.name.text, "old", "not drawn while closed")
 C_Timer.After = After
 
 -- An empty first start
 FarmScoutDB, MarketKeeper = nil, nil; ns = Load()
-for _, tab in ipairs({ "session", "spots", "route", "history" }) do ns.Open(tab) end
+for _, tab in ipairs({ "session", "spots", "route", "warbank", "history" }) do ns.Open(tab) end
 Same(ns.Money(1234567), "123 |cffffd35ag|r", "gold"); Same(ns.Money(1234), "12 |cffc7c7cfs|r 34 |cffeda55fc|r", "silver")
 
 -- What's new: nothing without notes. Otherwise not for someone new, once for everyone else,

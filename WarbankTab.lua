@@ -1,18 +1,20 @@
--- The lists of what crafters take out of the warband bank, one for each profession. At the
--- left is what is in the bank, or was at the last visit, and at the right the list. It is
--- for every character that has the profession at the highest level.
+-- The Warband bank tab. At the left are the options for storing. In the middle is what is in
+-- the bank, or was at the last visit. At the right are the lists of what crafters take out,
+-- one for each profession, for every character that has it at the highest level.
 local _, ns = ...
 
 local UI = ns.UI
-local WIDTH, HEIGHT, MARGIN, GAP = 720, 440, 10, 12
-local PANE_TOP, FOOTER = 74, 42
-local PANE_WIDTH = (WIDTH - 2 * MARGIN - GAP) / 2
-local PANE_HEIGHT = HEIGHT - PANE_TOP - FOOTER
+local PANE_HEIGHT, GAP = 316, 8
+local STORE_WIDTH, BANK_WIDTH, LIST_WIDTH = 240, 289, 299 -- 844 with the gaps
+local HEADING, FOOTER = 68, 36 -- Room above the tables, and below the list
+local ROW_HEIGHT = 28
 local MAX_AMOUNT = 9999
 local DEFAULT_AMOUNT = 100
 local GRAY = { 0.63, 0.63, 0.63 }
 
-local window -- Made when it is first opened
+local tab = { label = "Warband bank" }
+ns.tabs.warbank = tab
+
 local search = ""
 local picked -- The profession whose list is shown
 
@@ -43,14 +45,20 @@ local function AddBox(parent, width)
 	return pane
 end
 
-local function AddHeading(x, line)
-	local title = UI.Text(window, "GameFontHighlight")
-	title:SetPoint("TOPLEFT", x, -34)
-	local note = UI.Text(window)
-	note:SetPoint("TOPLEFT", x, -52)
-	note:SetText(line)
+local function AddTitle(pane, y)
+	local title = UI.Text(pane, "GameFontNormal")
+	title:SetPoint("LEFT", pane, "TOPLEFT", 10, y)
+	ns.WithAccent(function(r, g, b)
+		title:SetTextColor(r, g, b)
+	end)
+	return title
+end
+
+local function AddNote(pane, y)
+	local note = UI.Text(pane)
+	note:SetPoint("LEFT", pane, "TOPLEFT", 10, y)
 	note:SetTextColor(unpack(GRAY))
-	return title, note
+	return note
 end
 
 -- Things from the bags or the bank can be dropped on the list.
@@ -100,7 +108,7 @@ end
 
 local function Pick(craftID)
 	-- An amount that is being typed belongs to the list before
-	for _, row in ipairs(window.list.rows) do
+	for _, row in ipairs(tab.list.rows) do
 		row.amount.box:ClearFocus()
 	end
 	picked = craftID
@@ -108,12 +116,12 @@ local function Pick(craftID)
 end
 
 -- One button for each profession, above the list
-local function AddCrafts(right)
-	window.crafts = {}
+local function AddCrafts(pane)
+	tab.crafts = {}
 	for i, craft in ipairs(ns.CRAFTS) do
-		local button = CreateFrame("Button", nil, window)
-		button:SetSize(20, 20)
-		button:SetPoint("TOPRIGHT", right - (#ns.CRAFTS - i) * 24, -30)
+		local button = CreateFrame("Button", nil, pane)
+		button:SetSize(22, 22)
+		button:SetPoint("TOPLEFT", 10 + (i - 1) * 32, -7)
 		local icon = button:CreateTexture(nil, "ARTWORK")
 		icon:SetTexture("Interface\\Icons\\" .. craft.icon)
 		icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -131,11 +139,11 @@ local function AddCrafts(right)
 			Pick(craft.id)
 		end)
 		UI.Tooltip(button, NameOf(craft))
-		window.crafts[i] = button
+		tab.crafts[i] = button
 	end
 end
 
--- Opens with a profession that this character has, best at the highest level.
+-- The tab opens with a profession that this character has, best at the highest level.
 local function FirstCraft()
 	local learned
 	for _, craft in ipairs(ns.CRAFTS) do
@@ -148,60 +156,88 @@ local function FirstCraft()
 	return learned or ns.CRAFTS[1].id
 end
 
-local function Build()
-	window = UI.Window("FarmScoutTakeOut", "Take out of the warband bank", "DIALOG", 200)
-	window:Hide()
-	window:SetSize(WIDTH, HEIGHT)
-	window:SetPoint("CENTER")
-	local right = MARGIN + PANE_WIDTH + GAP
+-- The options for storing. They are in the options window too.
+local function BuildStore(pane)
+	AddTitle(pane, -17):SetText("Store in the bank")
+	tab.controls = {}
+	for i, key in ipairs({ "warbankStore", "warbankKind", "warbankSource", "warbankKeep", "warbankChat" }) do
+		local setting = ns.FindSetting(key)
+		local row = CreateFrame("Frame", nil, pane)
+		row:SetPoint("TOPLEFT", 1, -32 - (i - 1) * ROW_HEIGHT)
+		row:SetPoint("TOPRIGHT", -1, -32 - (i - 1) * ROW_HEIGHT)
+		row:SetHeight(ROW_HEIGHT)
+		row:EnableMouse(true)
+		local line = row:CreateTexture(nil, "BORDER")
+		line:SetColorTexture(1, 1, 1, 0.07)
+		line:SetPoint("BOTTOMLEFT")
+		line:SetPoint("BOTTOMRIGHT")
+		line:SetHeight(1)
+		local name = UI.Text(row, "GameFontHighlight")
+		name:SetPoint("LEFT", 9, 0)
+		name:SetText(setting.label)
+		UI.Tooltip(row, setting.label, setting.explanation)
+		tab.controls[i] = (setting.choices and UI.Choice or UI.Switch)(row, setting)
+		tab.controls[i]:SetPoint("RIGHT", -9, 0)
+	end
+	local note = UI.Text(pane)
+	note:SetPoint("TOPLEFT", 10, -32 - 5 * ROW_HEIGHT - 10)
+	note:SetPoint("RIGHT", -10, 0)
+	note:SetWordWrap(true)
+	note:SetSpacing(4)
+	note:SetTextColor(unpack(GRAY))
+	note:SetText("Happens when you open a bank. What is on a list at the right stays in the bags of its crafters.")
+end
 
-	AddHeading(MARGIN + 2, "Click an item to add it."):SetText("In the warband bank")
-	window.name, window.level = AddHeading(right + 2, "")
-	AddCrafts(-MARGIN)
-
-	window.search = AddBox(window, 150)
-	window.search:SetPoint("TOPRIGHT", window, "TOPLEFT", MARGIN + PANE_WIDTH, -40)
-	local hint = UI.Text(window.search)
+local function BuildBank(pane)
+	AddTitle(pane, -18):SetText("In the bank")
+	tab.note = AddNote(pane, -53)
+	tab.search = AddBox(pane, 130)
+	tab.search:SetPoint("TOPRIGHT", -8, -7)
+	local hint = UI.Text(tab.search)
 	hint:SetPoint("LEFT", 8, 0)
 	hint:SetText("Search")
 	hint:SetTextColor(unpack(GRAY))
-	window.search.box:SetScript("OnTextChanged", function(self)
+	tab.search.box:SetScript("OnTextChanged", function(self)
 		search = self:GetText():lower()
 		hint:SetShown(search == "")
 		ns.RefreshTakeOut()
 	end)
-
-	local panes = {}
-	for i, x in ipairs({ MARGIN, right }) do
-		panes[i] = UI.Pane(window)
-		panes[i]:SetPoint("TOPLEFT", x, -PANE_TOP)
-		panes[i]:SetSize(PANE_WIDTH, PANE_HEIGHT)
-	end
-	window.bank = UI.Table(panes[1], {
+	tab.bank = UI.Table(pane, {
 		{ label = "Item", left = 10 },
 		{ label = "Amount", right = 10, space = 60 },
-	}, 0, 0, PANE_HEIGHT)
-	window.bank.onPick = Add
-	window.list = UI.Table(panes[2], {
+	}, HEADING, 0, PANE_HEIGHT)
+	tab.bank.onPick = Add
+end
+
+local function BuildList(pane)
+	AddCrafts(pane)
+	tab.name = AddTitle(pane, -42)
+	tab.level = AddNote(pane, -57)
+	tab.list = UI.Table(pane, {
 		{ label = "Item", left = 10 },
 		{ label = "In bags", right = 98, space = 50 },
 		{ label = "Up to", right = 38, space = 0 },
-	}, 0, 0, PANE_HEIGHT)
-	window.list.onPick = OnDrop
-	panes[2]:EnableMouse(true)
-	panes[2]:SetScript("OnReceiveDrag", OnDrop)
-	panes[2]:SetScript("OnMouseUp", OnDrop)
-
-	window.note = UI.Text(window)
-	window.note:SetPoint("BOTTOMLEFT", MARGIN + 2, 16)
-	window.note:SetTextColor(unpack(GRAY))
-	window.now = UI.Button(window, "Take out now", 120, function()
+	}, HEADING, FOOTER, PANE_HEIGHT)
+	tab.list.onPick = OnDrop
+	pane:EnableMouse(true)
+	pane:SetScript("OnReceiveDrag", OnDrop)
+	pane:SetScript("OnMouseUp", OnDrop)
+	tab.now = UI.Button(pane, "Take out now", 110, function()
 		ns.TakeOutNow()
 	end)
-	window.now:SetPoint("BOTTOMRIGHT", -MARGIN, 11)
-	window:SetScript("OnShow", function()
-		ns.RefreshTakeOut()
-	end)
+	tab.now:SetPoint("BOTTOMRIGHT", -8, 7)
+	UI.Tooltip(tab.now, "Take out now", "Fills your bags up to the amounts on the lists of this character's professions. This works while a bank is open.")
+end
+
+function tab:Build(pane)
+	local x = 0
+	for _, part in ipairs({ { STORE_WIDTH, BuildStore }, { BANK_WIDTH, BuildBank }, { LIST_WIDTH, BuildList } }) do
+		local side = UI.Pane(pane)
+		side:SetPoint("TOPLEFT", x, 0)
+		side:SetSize(part[1], PANE_HEIGHT)
+		part[2](side)
+		x = x + part[1] + GAP
+	end
 end
 
 -- Entries for a table, by name. Items that the game still has to load come last.
@@ -222,22 +258,23 @@ local function Entries(counts, GetCells)
 	return entries
 end
 
-function ns.RefreshTakeOut()
-	if not window or not window:IsShown() then
-		return
+function tab:Paint()
+	picked = picked or FirstCraft()
+	for _, control in ipairs(self.controls) do
+		control.Paint() -- The options window has the same ones
 	end
 	for i, craft in ipairs(ns.CRAFTS) do
-		local button, isPicked = window.crafts[i], craft.id == picked
+		local button, isPicked = self.crafts[i], craft.id == picked
 		button.line:SetShown(isPicked)
 		button.icon:SetAlpha(isPicked and 1 or 0.5)
 		if isPicked then
-			window.name:SetText(NameOf(craft))
+			self.name:SetText(NameOf(craft))
 		end
 	end
 	local level, highest, line = ns.GetCraftLevel(picked)
-	local isFor = ns.IsMaxCraft(picked)
-	window.level:SetText(not level and "Not for this character, who doesn't have this profession."
-		or ("%s this character: %s %d/%d."):format(isFor and "For" or "Not yet for", line, level, highest))
+	self.level:SetText(not level and "This character doesn't have this profession."
+		or ("%s %d/%d: %s"):format(line, level, highest, ns.IsMaxCraft(picked) and "takes out here." or "not yet."))
+	UI.Fit(self.level, LIST_WIDTH - 20)
 
 	local found = {}
 	for itemID, count in pairs(ns.db.warbank or {}) do
@@ -246,9 +283,9 @@ function ns.RefreshTakeOut()
 			found[itemID] = count
 		end
 	end
-	window.bank:Show(Entries(found, function(name, _, count)
+	tab.bank:Show(Entries(found, function(name, _, count)
 		return { name, BreakUpLargeNumbers(count) }
-	end), PANE_WIDTH, nil, not ns.db.warbank and "Open a bank once, so that FarmScout knows what is in it."
+	end), BANK_WIDTH, nil, not ns.db.warbank and "Open a bank once, so that FarmScout knows what is in it."
 		or search ~= "" and "Nothing with this name." or "There is nothing in it that can be stacked.")
 
 	local inBags = ns.CountBags()
@@ -256,15 +293,15 @@ function ns.RefreshTakeOut()
 		return { name, BreakUpLargeNumbers(inBags[itemID] or 0), "" }
 	end)
 	-- Rows are used again for other items, so an amount that is being typed is saved first.
-	for _, row in ipairs(window.list.rows) do
+	for _, row in ipairs(tab.list.rows) do
 		if row.amount.box:HasFocus() and (not entries[row.index] or entries[row.index].key ~= row.itemID) then
 			row.amount.box:ClearFocus()
 			return
 		end
 	end
-	window.list:Show(entries, PANE_WIDTH, nil, "Nothing yet. Click an item at the left, or drop one from your bags here. Every character with this profession at the highest level then takes it out when opening a bank.")
+	tab.list:Show(entries, LIST_WIDTH, nil, "Nothing yet. Click an item in the bank, or drop one from your bags here. Every character with this profession at the highest level then takes it out when opening a bank.")
 	for i, entry in ipairs(entries) do
-		local row = window.list.rows[i]
+		local row = tab.list.rows[i]
 		if not row.amount then
 			AddControls(row)
 		end
@@ -275,30 +312,25 @@ function ns.RefreshTakeOut()
 	end
 
 	local isOpen = ns.IsWarbankOpen()
-	window.note:SetText(isOpen and "" or ns.db.warbank and "The warband bank as of your last visit." or "")
-	window.now:SetEnabled(isOpen and next(ns.GetNeeded()) ~= nil)
+	tab.note:SetText(isOpen and "Click an item to add it to the list." or "As of your last visit. Click an item to add it.")
+	UI.Fit(tab.note, BANK_WIDTH - 20)
+	tab.now:SetEnabled(isOpen and next(ns.GetNeeded()) ~= nil)
 end
 
-function ns.ToggleTakeOut()
-	if not window then
-		Build()
-	end
-	if not window:IsShown() then
-		picked = FirstCraft()
-	end
-	window:SetShown(not window:IsShown())
-	if window:IsShown() then
-		window:Raise()
+-- Draws the tab again, if it is in view.
+function ns.RefreshTakeOut()
+	if tab.pane and tab.pane:IsVisible() then
+		tab:Paint()
 	end
 end
 
--- Names arrive one at a time, and what is in the bags changes in bursts; draw once for each.
+-- What is in the bags changes in bursts; draw once for each. Names of items refresh the whole
+-- tab.
 local isWaiting = false
 local eventFrame = CreateFrame("Frame")
-eventFrame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 eventFrame:RegisterEvent("BAG_UPDATE_DELAYED")
 eventFrame:SetScript("OnEvent", function()
-	if isWaiting or not window or not window:IsShown() then
+	if isWaiting or not tab.pane or not tab.pane:IsVisible() then
 		return
 	end
 	isWaiting = true

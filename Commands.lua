@@ -26,7 +26,7 @@ SlashCmdList.FARMSCOUT = function(message)
 	elseif command == "share" then
 		ns.ToggleShare()
 	elseif command == "bank" then
-		ns.ToggleTakeOut()
+		ns.Open("warbank")
 	elseif command:find("option", 1, true) then
 		ns.ToggleOptions()
 	else
