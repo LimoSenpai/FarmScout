@@ -791,7 +791,24 @@ share.close.scripts.OnClick(); Same(FarmScoutDB.sharedUntil, 0, "not now")
 slash("share"); table.insert(FarmScoutDB.gathers[7], Gather(21, 11, 21, "ore", 5)); share.sent.scripts.OnClick()
 Same(FarmScoutDB.sharedUntil, 20, "sent"); Same(ns.UnsharedText(), "1 place you haven't shared yet.", "gathered meanwhile")
 slash("share"); Same(Hex(plain), "00070100000502000100" .. "2b0d01", "only what is new"); share.sent.scripts.OnClick()
-slash("share"); Same(share.intro.text:match("already shared") ~= nil, true, "all shared"); slash("share")
+slash("share"); Same(share.intro.text:match("marked everything as sent") ~= nil, true, "all shared")
+share.again.scripts.OnClick(); Same(share.intro.text:match("holds (.-)%."), "5 places in 2 zones", "all of it again"); Same(FarmScoutDB.sharedUntil, 21, "only once it is sent")
+share.sent.scripts.OnClick(); Same(FarmScoutDB.sharedUntil, 21, "sent again")
+-- "I sent them" changes nothing but that one time
+local function Dump(value)
+	if type(value) ~= "table" then return tostring(value) end
+	local keys, list = {}, {}
+	for key in pairs(value) do if key ~= "sharedUntil" then keys[#keys + 1] = key end end
+	table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+	for i, key in ipairs(keys) do list[i] = tostring(key) .. "=" .. Dump(value[key]) end
+	return "{" .. table.concat(list, ",") .. "}"
+end
+FarmScoutDB.sharedUntil = 0
+FarmScoutDB.spots[8] = { ["10:10"] = { x = 10, y = 10, visits = 7, kinds = { node = 7 }, items = { [10] = 9 }, last = 1 } }; ns.Changed()
+local before, best, total = Dump(FarmScoutDB), Dump(ns.GetBestAreas()), ns.GetGatherTotals(8).visits
+slash("share"); share.sent.scripts.OnClick(); ns.Changed()
+Same(FarmScoutDB.sharedUntil, 21, "marked"); Same(Dump(FarmScoutDB), before, "nothing deleted"); Same(Dump(ns.GetBestAreas()), best, "best spots stay"); Same(total, 7, "a zone with finds"); Same(ns.GetGatherTotals(8).visits, total, "route numbers stay")
+FarmScoutDB.sharedUntil = 0
 -- A lot of finds: first the code instead of a link, then in parts
 FarmScoutDB.gathers = {}
 for map = 1, 8 do FarmScoutDB.gathers[map] = {}; for i = 1, 1500 do FarmScoutDB.gathers[map][i] = Gather(100 + i, i % 1000, map, "ore", 5) end end

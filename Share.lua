@@ -13,6 +13,7 @@ local KINDS = { herb = 1, ore = 2 }
 local WIDTH, MARGIN, TOP, BOX_HEIGHT = 440, 16, 38, 26
 local window -- Made when it is first opened
 local shown -- What the window shows, see Pack
+local from = 0 -- What was gathered up to this time is left out of it
 
 -------------------------------------------------------------------------------
 -- The code
@@ -37,12 +38,12 @@ local function SortedKeys(list)
 	return keys
 end
 
--- When each find that was not sent yet was gathered, oldest first
-local function NewTimes()
+-- When each find after a time was gathered, oldest first
+local function TimesAfter(fromTime)
 	local times = {}
 	for _, gathers in pairs(ns.db.gathers) do
 		for _, gather in ipairs(gathers) do
-			if gather.node and gather.time > ns.db.sharedUntil then
+			if gather.node and gather.time > fromTime then
 				table.insert(times, gather.time)
 			end
 		end
@@ -51,13 +52,13 @@ local function NewTimes()
 	return times
 end
 
--- All finds up to a time that were not sent yet: by map, sort of node and place, how often.
-local function Collect(untilTime)
+-- All finds after one time and up to another: by map, sort of node and place, how often.
+local function Collect(fromTime, untilTime)
 	local zones, places, zoneCount = {}, 0, 0
 	for mapID, gathers in pairs(ns.db.gathers) do
 		local sorts
 		for _, gather in ipairs(gathers) do
-			if gather.node and gather.time > ns.db.sharedUntil and gather.time <= untilTime then
+			if gather.node and gather.time > fromTime and gather.time <= untilTime then
 				sorts = sorts or {}
 				local sort = sorts[gather.node] or { kind = gather.kind, places = {} }
 				sorts[gather.node] = sort
@@ -97,13 +98,13 @@ local function Encode(zones)
 	return "FS1." .. code:gsub("=+$", "")
 end
 
--- Everything that was not sent yet, or nil. Fields: code, places, zones, untilTime, and hasMore
+-- Everything after a time, or nil. It is only read, never changed. Fields: code, places, zones, untilTime, and hasMore
 -- if it doesn't all fit. Then this holds the older ones, and the rest comes after it was sent.
-local function Pack()
-	local times = NewTimes()
+local function Pack(fromTime)
+	local times = TimesAfter(fromTime)
 	local last = #times
 	while last > 0 do
-		local zones, places, zoneCount = Collect(times[last])
+		local zones, places, zoneCount = Collect(fromTime, times[last])
 		local code = Encode(zones)
 		if #code <= MAX_CODE then
 			return { code = code, places = places, zones = zoneCount, untilTime = times[last], hasMore = times[last] < times[#times] }
@@ -121,7 +122,7 @@ local function Count(number, one, many)
 end
 
 function ns.UnsharedText()
-	local _, places = Collect(math.huge)
+	local _, places = Collect(ns.db.sharedUntil, math.huge)
 	return places == 0 and "You have no new places to share yet." or Count(places, "place", "places") .. " you haven't shared yet."
 end
 
@@ -186,16 +187,24 @@ local function Build()
 	window.content = AddText(nil, true)
 	window.after = AddText(nil, true)
 	window.sent = UI.Button(window, "I sent them", 110, function()
+		-- Only the next link starts later. The finds themselves stay as they are.
 		ns.db.sharedUntil = shown.untilTime
 		window:Hide()
 		ns.Print(shown.hasMore and "Thank you! There are more places to share: click Share my spots again."
-			or "Thank you! Your next link holds only new places.")
+			or "Thank you! Your next link holds only new places. All your own finds are still here.")
 	end)
 	window.sent:SetPoint("BOTTOMRIGHT", -MARGIN, 12)
 	window.close = UI.Button(window, "Not now", 90, function()
 		window:Hide()
 	end)
 	window.close:SetPoint("RIGHT", window.sent, "LEFT", -6, 0)
+	window.again = UI.Button(window, "Share all again", 120, function()
+		from = 0
+		shown = Pack(from)
+		ns.PaintShare()
+	end)
+	window.again:SetPoint("BOTTOMLEFT", MARGIN, 12)
+	UI.Tooltip(window.again, "Share all again", "Makes a link with everything you have found, also what you marked as sent. Use it if sending didn't work.")
 end
 
 -- Puts the parts below each other and makes the window as tall as they need.
@@ -220,7 +229,7 @@ local function PlaceParts()
 	window:SetSize(WIDTH, down + 48)
 end
 
-local function Paint()
+function ns.PaintShare()
 	local isLink = shown ~= nil and #PAGE + 1 + #shown.code <= MAX_LINK
 	local isCode = shown ~= nil and not isLink
 	window.pageLabel:SetShown(isCode)
@@ -228,9 +237,10 @@ local function Paint()
 	for _, part in ipairs({ window.codeLabel, window.code, window.steps, window.content, window.after, window.sent }) do
 		part:SetShown(shown ~= nil)
 	end
+	window.again:SetShown(from > 0)
 	window.close:SetText(shown and "Not now" or "Close")
 	if not shown then
-		window.intro:SetText(ns.db.sharedUntil > 0 and "You have already shared everything. Gather more herbs or ore during a session, then come back."
+		window.intro:SetText(from > 0 and "You have marked everything as sent. Your own finds are all still here. Gather more herbs or ore during a session, then come back."
 			or "There is nothing to share yet. Gather herbs or ore during a session, then come back.")
 		PlaceParts()
 		return
@@ -238,15 +248,15 @@ local function Paint()
 	local thing = isLink and "link" or "code"
 	window.intro:SetText(("Help other players start with a good route. This %s holds %s in %s%s."):format(thing,
 		Count(shown.places, "place", "places"), Count(shown.zones, "zone", "zones"),
-		ns.db.sharedUntil > 0 and " that you found since you last shared" or ""))
+		from > 0 and " that you found since you last shared" or ""))
 	window.codeLabel:SetText("Your " .. thing)
 	window.code:SetContent(isLink and PAGE .. "#" .. shown.code or shown.code)
 	window.steps:SetText(isLink
 		and "1. Press Ctrl+C to copy the link.\n2. Paste it into your browser and open it.\n3. Look at your spots there and press Send my spots."
 		or "1. Press Ctrl+C to copy the page's address, and open it in your browser.\n2. Click your code above, copy it too, and paste it there.\n3. Look at your spots there and press Send my spots.")
 	window.content:SetText(("In the %s: where you gathered, which herb or ore, and how often. Not in it: your name, realm, times, gold, or anything from GatherMate2."):format(thing))
-	window.after:SetText(shown.hasMore and '"I sent them" gives you the next part, as not everything fits into one code.'
-		or '"I sent them" makes the next link hold only what is new.')
+	window.after:SetText(shown.hasMore and '"I sent them" gives you the next part, as not everything fits into one code. It deletes nothing.'
+		or '"I sent them" only leaves these places out of your next link. It deletes nothing: your finds, route and best spots stay as they are.')
 	PlaceParts()
 	local first = isLink and window.code or window.page
 	first.box:SetFocus()
@@ -261,8 +271,9 @@ function ns.ToggleShare()
 		return
 	end
 	-- Packed once, so that what is gathered meanwhile comes with the next link.
-	shown = Pack()
+	from = ns.db.sharedUntil
+	shown = Pack(from)
 	window:Show()
 	window:Raise()
-	Paint()
+	ns.PaintShare()
 end

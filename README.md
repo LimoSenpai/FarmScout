@@ -32,7 +32,7 @@ FarmScout also saves when and where you gathered each herb or ore during a sessi
 
 The Route tab has a button **Share my spots**. An addon can't send anything itself, so it gives you a link to [farmscout.pages.dev](https://farmscout.pages.dev). You open it in your browser, see your spots on a map there, and send them if you like. If the link gets too long, you get a code to paste into the page instead.
 
-It holds where you gathered, which herb or ore, and how often. It doesn't hold your name, realm, times, gold, or anything from GatherMate2. After you click "I sent them", the next link holds only new places. The places are meant for a map that comes with a later version of FarmScout.
+It holds where you gathered, which herb or ore, and how often. It doesn't hold your name, realm, times, gold, or anything from GatherMate2. After you click "I sent them", the next link holds only new places. Your own finds, route and best spots stay as they are. If sending didn't work, "Share all again" makes a link with everything. The places are meant for a map that comes with a later version of FarmScout.
 
 ## Map HUD
 
