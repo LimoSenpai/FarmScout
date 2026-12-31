@@ -641,7 +641,7 @@ local full = { { 1, 1 }, { 1, 1 }, { 1, 1 } }
 Same(Bank({ { 30, 15 } }, full, { { 1, 1 }, { 30, 95 }, { 1, 1 } }), "30x10 - - 1x1 1x1 1x1 1x1 30x100 1x1", "full bank")
 Same(printed[1]:find("no room", 1, true) ~= nil, true, "says that it is full")
 canUse = false; Same(Bank({ { 30, 15 } }), "30x15 - - - - - - - -", "bank not available"); canUse = true
-cursor = { 0, 1, 1 }; Same(Bank({ { 30, 15 } }), "30x15 - - - - - - - -", "the player holds something"); cursor = nil
+cursor = { 0, 1, 1 }; Same(Bank({ { 30, 15 } }), "30x15 - - - - - - - -", "the player holds something"); Same(printed[1]:find("couldn't be moved", 1, true) ~= nil, true, "says that it gave up"); cursor = nil
 -- Taking out, for a profession at the highest level
 local level = 100
 GetProfessions = function() return nil, 4, nil, 5, nil end

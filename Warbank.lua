@@ -445,6 +445,7 @@ local function Step(thisRun)
 	if IsBusy() or GetCursorInfo() then
 		run.waits = run.waits + 1
 		if run.waits > MAX_WAITS then
+			run.hasFailed = next(run.store) ~= nil or next(run.take) ~= nil
 			return Finish()
 		end
 	elseif IsMoveOver() then
