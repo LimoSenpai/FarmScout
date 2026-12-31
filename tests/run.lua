@@ -446,7 +446,7 @@ local function Page()
 	for i, group in ipairs(LimoUIPages.FarmScout.groups) do counts[i] = #group.options end
 	return table.concat(counts, " ")
 end
-Same(Page(), "2 2 7 1", "options in LimoUI")
+Same(Page(), "2 2 5 8 1", "options in LimoUI")
 local points = button.points
 button:SetParent(UIParent); ns.SetSetting("minimapButton", true)
 Same(button.points, points, "left alone while the HUD has the minimap")
@@ -460,22 +460,27 @@ Same(ns.Money(1234567), "123 |cffffd35ag|r", "gold"); Same(ns.Money(1234), "12 |
 -- and again from the options
 local function News() return named.LimoUI_ReleaseNotes end
 Same(News(), nil, "no window without notes"); Same(FarmScoutDB.seenVersion, nil, "nothing seen without notes")
-Same(Page(), "2 2 7 1", "no button without notes")
+Same(Page(), "2 2 5 8 1", "no button without notes")
 FarmScoutDB.seenVersion = "v0.3.0"; ns = Load(); Same(News(), nil, "no window after an update without notes")
 notes = 'local RELEASES = { { version = "v9.0.0", { group = "new", id = "a", icon = "a" }, { group = "fixed", id = "b", icon = "b" } } }'
 FarmScoutDB = nil; ns = Load()
 Same(FarmScoutDB.seenVersion, "v9.0.0", "someone new has seen it"); Same(News(), nil, "no news for someone new")
 FarmScoutDB.seenVersion = "v0.3.0"; ns = Load()
 Same(News():IsShown(), true, "news after an update"); Same(#News().rows, 2, "all changes listed")
-Same(Page(), "2 2 7 2", "button for the notes")
+Same(Page(), "2 2 5 8 2", "button for the notes")
 News():Hide(); ns.ToggleNews(); Same(News():IsShown(), true, "news from the options")
 ns.ToggleNews(); Same(News():IsShown(), false, "news closes")
--- The notes that ship: their version is the addon's
+-- The notes that ship. Between releases the addon's version is ahead of theirs
 local testNotes = notes; notes = false
 FarmScoutDB = { seenVersion = "v0.4.0" }; ns = Load()
 Same(News():IsShown(), true, "the real notes show"); Same(#News().rows, 8, "all real notes listed")
 local toc = io.open("FarmScout.toc"):read("*a")
-News():Hide(); Same(FarmScoutDB.seenVersion, "v" .. toc:match("## Version: ([%d%.]+)"), "real notes seen, same version as the .toc")
+local function Number(version)
+	local major, minor, patch = version:match("(%d+)%.(%d+)%.(%d+)")
+	return major * 1e6 + minor * 1e3 + patch
+end
+News():Hide()
+Same(Number(FarmScoutDB.seenVersion) <= Number(toc:match("## Version: ([%d%.]+)")), true, "real notes seen, not newer than the .toc")
 notes = testNotes
 
 -- EllesmereUI hands its look over before or after the window is made
@@ -575,9 +580,27 @@ ns.SetSetting("hudIconSize", 150); Same(math.floor(Minimap.iconScale * 10 + 0.5)
 ns.SetSetting("hudMapOpacity", 0); Same(Minimap:GetAlpha(), 0, "no terrain")
 Minimap:SetAlpha(1); Same(Minimap:GetAlpha(), 0, "no flash")
 fighting = true; Minimap:SetAlpha(1); Same(Minimap:GetAlpha(), 0, "no terrain in a fight"); fighting = false
-ns.SetSetting("hudRings", false); ns.SetSetting("hudNodeRange", 0); hud.scripts.OnUpdate(hud, 0.1)
-local drawn = #lines
-ns.SetSetting("hudNodeRange", 90); hud.scripts.OnUpdate(hud, 0.1); Same(#lines, drawn, "lines are used again")
+-- How far the rings are from the middle, in yards
+local function Rings()
+	hud.scripts.OnUpdate(hud, 0.1)
+	local found, list = {}, {}
+	for _, line in ipairs(lines) do
+		-- A ring starts straight up, and its first part ends 5 degrees on
+		local from, to = line:IsShown() and line.from, line.to
+		if from and from[1] == 0 and from[2] > 0 and math.abs(to[1] / to[2] - math.tan(math.pi / 36)) < 0.0001 then
+			found[math.floor(from[2] / (hud:GetWidth() / 2) * 233 + 0.5)] = true
+		end
+	end
+	for yards in pairs(found) do list[#list + 1] = yards end
+	table.sort(list)
+	return table.concat(list, " ")
+end
+Same(Rings(), "50 100 155 200", "all rings"); local drawn = #lines
+ns.SetSetting("hudRing1", false); Same(Rings(), "100 155 200", "one ring off")
+ns.SetSetting("hudRing2Range", 75); Same(Rings(), "75 155 200", "another distance")
+ns.SetSetting("hudNodeRing", false); Same(Rings(), "75 200", "colored ring off")
+ns.SetSetting("hudNodeRing", true); ns.SetSetting("hudRing1", true); Same(Rings(), "50 75 155 200", "on again")
+Same(#lines, drawn, "lines are used again")
 position = { 0.32, 0.3 }; hud.scripts.OnUpdate(hud, 0.1)
 fighting = true; slash("hud"); Same(ns.IsHudShown(), true, "waits in a fight")
 fighting = false; Fire("PLAYER_REGEN_ENABLED"); CheckReturned("closed after the fight")
@@ -601,4 +624,11 @@ Minimap.SetParent = function(self) guarded(self, holder) end
 slash("hud"); Same(ns.IsHudShown(), true, "opens beside EllesmereUI")
 Same(Minimap.anchors[#Minimap.anchors][2], named.FarmScoutHud, "still moved"); Same(holder.size[1], math.floor(UIParent:GetHeight() * 0.45), "holder grows")
 slash("hud"); Same(holder.size[1], 140, "holder shrinks"); Same(Minimap.anchors[1][4], -3, "moved back")
+
+-- The ring settings of 1.0.0 are taken over
+FarmScoutDB.settings = { hudRings = false, hudNodeRange = 0 }; ns = Load()
+Same(ns.GetSetting("hudRing3"), false, "thin rings stay off"); Same(ns.GetSetting("hudNodeRing"), false, "colored ring stays off")
+Same(ns.GetSetting("hudNodeRange"), 155, "range has a value again")
+ns.SetSetting("hudRing3", true); ns.SetSetting("hudNodeRange", 90); ns = Load()
+Same(ns.GetSetting("hudRing3"), true, "taken over once"); Same(ns.GetSetting("hudNodeRange"), 90, "range is kept")
 realPrint("All tests passed")

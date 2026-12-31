@@ -7,6 +7,8 @@
 --   isHidden     whether to leave the setting out
 local _, ns = ...
 
+local RING_RANGES = { 25, 50, 75, 100, 125, 150, 175, 200 }
+
 local function Hidden()
 	return true
 end
@@ -16,6 +18,7 @@ ns.settingGroups = {
 	{ key = "button", title = "FarmScout button", column = 1 },
 	{ key = "sessions", title = "Sessions", column = 1 },
 	{ key = "hud", title = "Map HUD", column = 2 },
+	{ key = "rings", title = "Map HUD: distance rings", column = 2 },
 	{ key = "windows", title = "Windows and world map", column = 1 },
 }
 
@@ -93,19 +96,64 @@ ns.settings = {
 		explanation = "A line shows where you have been while the HUD was open.",
 	},
 	{
-		key = "hudRings",
-		group = "hud",
+		key = "hudNodeRing",
+		group = "rings",
 		default = true,
-		label = "Show distance rings",
-		explanation = "Thin rings at 50, 100 and 200 yards around you.",
+		label = "Herb and ore ring",
+		explanation = "A colored ring at the distance where herbs and ore show up.",
 	},
 	{
 		key = "hudNodeRange",
-		group = "hud",
+		group = "rings",
 		default = 155,
-		choices = { 0, 90, 115, 155 },
-		label = "Herb and ore range",
-		explanation = "A colored ring at the distance where herbs and ore show up, in yards. It is about 155 in newer zones, 115 on the Dragon Isles and 90 in older ones. 0 hides it.",
+		choices = { 90, 115, 155 },
+		label = "Herb and ore ring: yards",
+		explanation = "Herbs and ore show up at about 155 yards in newer zones, 115 on the Dragon Isles and 90 in older ones.",
+	},
+	{
+		key = "hudRing1",
+		group = "rings",
+		default = true,
+		label = "First ring",
+		explanation = "A thin white ring around you.",
+	},
+	{
+		key = "hudRing1Range",
+		group = "rings",
+		default = 50,
+		choices = RING_RANGES,
+		label = "First ring: yards",
+		explanation = "How far the ring is from you. The map shows a little over 200 yards.",
+	},
+	{
+		key = "hudRing2",
+		group = "rings",
+		default = true,
+		label = "Second ring",
+		explanation = "A thin white ring around you.",
+	},
+	{
+		key = "hudRing2Range",
+		group = "rings",
+		default = 100,
+		choices = RING_RANGES,
+		label = "Second ring: yards",
+		explanation = "How far the ring is from you. The map shows a little over 200 yards.",
+	},
+	{
+		key = "hudRing3",
+		group = "rings",
+		default = true,
+		label = "Third ring",
+		explanation = "A thin white ring around you.",
+	},
+	{
+		key = "hudRing3Range",
+		group = "rings",
+		default = 200,
+		choices = RING_RANGES,
+		label = "Third ring: yards",
+		explanation = "How far the ring is from you. The map shows a little over 200 yards.",
 	},
 	{
 		key = "worldMap",
@@ -146,7 +194,19 @@ function ns.SetSetting(key, value)
 	ns.Changed()
 end
 
+-- Until 1.0.0 one switch was for all thin rings, and a range of 0 hid the colored one.
+local function TakeOverRings(settings)
+	if settings.hudRings == false then
+		settings.hudRing1, settings.hudRing2, settings.hudRing3 = false, false, false
+	end
+	settings.hudRings = nil
+	if settings.hudNodeRange == 0 then
+		settings.hudNodeRing, settings.hudNodeRange = false, nil
+	end
+end
+
 function ns.StartSettings()
+	TakeOverRings(ns.db.settings)
 	for _, setting in ipairs(ns.settings) do
 		if ns.db.settings[setting.key] == nil then
 			ns.db.settings[setting.key] = setting.default
