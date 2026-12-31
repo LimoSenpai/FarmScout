@@ -19,7 +19,7 @@ ns.OnChange(function()
 end)
 
 -- The round of a map: stops with x and y from 0 to 1, visits and strength, its length in
--- yards and the visits of all stops. Nil while there are too few areas.
+-- yards, the visits of all stops, and whether it has places from another addon. Nil while there are too few areas.
 function ns.GetRoute(mapID)
 	if routes[mapID] ~= nil then
 		return routes[mapID] or nil
@@ -37,6 +37,7 @@ function ns.GetRoute(mapID)
 	for i, place in ipairs(places) do
 		route.stops[i] = { x = place.x / width, y = place.y / height, visits = place.visits, strength = place.strength }
 		route.visits = route.visits + place.visits
+		route.hasKnown = route.hasKnown or place.known > 0
 		local after = places[i % #places + 1]
 		route.length = route.length + math.sqrt((after.x - place.x) ^ 2 + (after.y - place.y) ^ 2)
 	end

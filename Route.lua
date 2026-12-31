@@ -10,7 +10,10 @@ local AREA_RADIUS = 100 -- In yards
 local MAX_STOPS = 20
 local MIN_STOPS = 3 -- Fewer don't make a round
 local MIN_SHARE = 0.25 -- Areas worth less than this part of the middle one are left out
-local EXTRA_SECONDS = 180 -- Added to the time in an area, so that one lucky find says little
+-- Every area counts as if the player had been there for so long before, and had found nothing,
+-- or as much as its known places promise. So one lucky find says little, and the player's own
+-- finds say more the longer they farm there.
+local EXTRA_SECONDS = 180
 local BEGINNINGS = 3 -- More of them find a slightly shorter round, but take longer
 local DASH, GAP = 8, 7
 local MAX_DASHES = 250
@@ -30,7 +33,8 @@ function ns.GetGatherKind(itemID)
 end
 
 -- Where herbs or ore were gathered on a map: x and y in yards from its top left corner,
--- the number of visits and the value of the herbs and ore. wanted is "herb", "ore" or "both".
+-- the number of visits and the value of the herbs and ore. Also the places that are known
+-- from elsewhere, with known = 1. wanted is "herb", "ore" or "both".
 function ns.GetGatherPlaces(mapID, width, height, wanted)
 	local places = {}
 	for _, spot in pairs(ns.GetSpots(mapID)) do
@@ -54,8 +58,20 @@ function ns.GetGatherPlaces(mapID, width, height, wanted)
 					y = (spot.y + 0.5) / 100 * height,
 					visits = spot.kinds.node,
 					value = value,
+					known = 0,
 				})
 			end
+		end
+	end
+	for _, list in ipairs(ns.GetKnownPlaces(mapID, wanted)) do
+		for _, place in ipairs(list) do
+			table.insert(places, {
+				x = place.x / 100 * width,
+				y = place.y / 100 * height,
+				visits = 0,
+				value = 0,
+				known = 1,
+			})
 		end
 	end
 	return places
@@ -70,8 +86,20 @@ local function Richer(a, b)
 	return a.y < b.y
 end
 
--- Puts places near each other together, beginning where the most value is.
+-- Puts places near each other together, beginning where the most is.
 local function GroupPlaces(places)
+	-- A known place weighs as much as a usual one of the player's own.
+	local total, count = 0, 0
+	for _, place in ipairs(places) do
+		if place.value > 0 then
+			total, count = total + place.value, count + 1
+		end
+	end
+	local usual = count > 0 and total / count or 1
+	for _, place in ipairs(places) do
+		place.weight = place.value / usual + place.known
+	end
+
 	local squares = {} -- To look only at places nearby
 	local function Square(x, y)
 		local key = x .. ":" .. y
@@ -96,7 +124,7 @@ local function GroupPlaces(places)
 	for _, place in ipairs(places) do
 		place.score = 0
 		EachNear(place, function(other)
-			place.score = place.score + other.value
+			place.score = place.score + other.weight
 		end)
 	end
 	table.sort(places, Richer)
@@ -104,15 +132,16 @@ local function GroupPlaces(places)
 	local areas, isTaken = {}, {}
 	for _, place in ipairs(places) do
 		if not isTaken[place] then
-			local area = { x = 0, y = 0, visits = 0, value = 0 }
+			local area = { x = 0, y = 0, visits = 0, value = 0, known = 0, weight = 0 }
 			EachNear(place, function(other)
 				if not isTaken[other] then
 					isTaken[other] = true
-					area.x, area.y = area.x + other.x * other.value, area.y + other.y * other.value
+					area.x, area.y = area.x + other.x * other.weight, area.y + other.y * other.weight
 					area.visits, area.value = area.visits + other.visits, area.value + other.value
+					area.known, area.weight = area.known + other.known, area.weight + other.weight
 				end
 			end)
-			area.x, area.y = area.x / area.value, area.y / area.value
+			area.x, area.y = area.x / area.weight, area.y / area.weight
 			table.insert(areas, area)
 		end
 	end
@@ -121,10 +150,20 @@ end
 
 -- The richest areas. What counts is the value for the time spent there, not the value
 -- alone, or the route would only repeat where the player goes most.
-local function PickStops(places, getSeconds)
+local function PickStops(places, getSeconds, mapSeconds)
 	local areas = GroupPlaces(places)
+	local value, known, withKnown = 0, 0, 0
 	for _, area in ipairs(areas) do
-		area.score = area.value / (getSeconds(area.x, area.y) + EXTRA_SECONDS)
+		value, known = value + area.value, known + area.known
+		withKnown = withKnown + (area.known > 0 and 1 or 0)
+	end
+	-- An area with the usual number of known places promises what the player usually gets
+	-- per second on this map. Where they never gathered, only the number of places counts.
+	local perSecond = value > 0 and value / (mapSeconds + EXTRA_SECONDS) or 1
+	local usual = withKnown > 0 and known / withKnown or 1
+	for _, area in ipairs(areas) do
+		local promised = perSecond * EXTRA_SECONDS * area.known / usual
+		area.score = (area.value + promised) / (getSeconds(area.x, area.y) + EXTRA_SECONDS)
 	end
 	table.sort(areas, Richer)
 	while #areas > MAX_STOPS do
@@ -256,9 +295,10 @@ end
 
 -- Returns the stops of the round in order, clockwise, or nil while there are too few.
 -- Each has x and y in yards from the map's top left corner, visits, and strength: how rich
--- it is compared with the richest, up to 1. getSeconds(x, y) says how long the player was there.
-function ns.BuildRoute(places, getSeconds)
-	local stops = PickStops(places, getSeconds)
+-- it is compared with the richest, up to 1. getSeconds(x, y) says how long the player was
+-- there, and mapSeconds how long on the whole map.
+function ns.BuildRoute(places, getSeconds, mapSeconds)
+	local stops = PickStops(places, getSeconds, mapSeconds)
 	if #stops < MIN_STOPS then
 		return nil
 	end
@@ -269,7 +309,7 @@ end
 function ns.BuildMapRoute(mapID, width, height)
 	return ns.BuildRoute(ns.GetGatherPlaces(mapID, width, height, ns.GetSetting("routeKind")), function(x, y)
 		return ns.GetAreaSeconds(mapID, x / width, y / height)
-	end)
+	end, ns.GetMapSeconds(mapID))
 end
 
 -- The part of a leg inside the square from -half to half, as two fractions of its length.

@@ -163,6 +163,16 @@ ns.settings = {
 		explanation = "Shows your route on the game's own map. A button beside the map has a menu for what you see.",
 	},
 	{
+		key = "knownPlaces",
+		group = "windows",
+		default = true,
+		label = "Use places from GatherMate2",
+		explanation = "The route also counts the herb and ore locations of the addon GatherMate2_Data. The longer you farm in an area, the more your own finds count there.",
+		isHidden = function()
+			return not ns.HasKnownPlaces()
+		end,
+	},
+	{
 		key = "matchEllesmereUI",
 		group = "windows",
 		default = true,

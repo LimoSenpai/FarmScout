@@ -138,13 +138,15 @@ end
 local function Draw(mapID, canvas, scale)
 	local isOn = ns.GetSetting("worldMap")
 	button:SetShown(isOn)
-	local hasSpots = isOn and mapID ~= nil and next(ns.GetSpots(mapID)) ~= nil
-	view:SetShown(hasSpots)
-	if hasSpots then
+	local showRoute = ns.GetSetting("worldMapRoute")
+	local hasSomething = isOn and mapID ~= nil
+		and (next(ns.GetSpots(mapID)) ~= nil or showRoute and ns.GetRoute(mapID) ~= nil)
+	view:SetShown(hasSomething)
+	if hasSomething then
 		-- The game zooms by scaling the map. Undone here, so that lines keep their thickness.
 		view:SetScale(1 / scale)
 		view:Draw(mapID, canvas:GetWidth() * scale, canvas:GetHeight() * scale, {
-			route = ns.GetSetting("worldMapRoute"),
+			route = showRoute,
 			enemies = ns.GetSetting("routeEnemies"),
 			spots = ns.GetSetting("worldMapSpots"),
 		})

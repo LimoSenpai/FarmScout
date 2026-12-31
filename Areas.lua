@@ -56,6 +56,15 @@ function ns.GetAreaSeconds(mapID, x, y)
 	return area and area.seconds or 0
 end
 
+-- How long the player was on a map, as far as it is saved by place.
+function ns.GetMapSeconds(mapID)
+	local seconds = 0
+	for _, area in pairs(ns.db.areas[mapID] or {}) do
+		seconds = seconds + area.seconds
+	end
+	return seconds
+end
+
 function ns.AddAreaMoney(copper)
 	if not ns.IsCounting() then
 		return

@@ -162,6 +162,11 @@ hooksecurefunc = function(object, name, hook)
 end
 local cvars, instance, fighting = { rotateMinimap = "0" }, false, false
 C_CVar = { GetCVar = function(name) return cvars[name] end, SetCVar = function(name, value) cvars[name] = value end }
+local hasData, dataLoads = false, 0
+C_AddOns = {
+	DoesAddOnExist = function() return hasData end,
+	LoadAddOn = function(name) assert(name == "GatherMate2_Data"); dataLoads = dataLoads + 1; return true end,
+}
 IsInInstance, InCombatLockdown = function() return instance end, function() return fighting end
 CreateVector2D = function(x, y) return { x = x, y = y } end
 -- The world counts north and west, in yards
@@ -512,14 +517,14 @@ EllesmereUI = nil
 -- The route: near places count as one area, legs don't cross, and it needs three areas
 local function Places(...)
 	local places = {}
-	for i, place in ipairs({ ... }) do places[i] = { x = place[1], y = place[2], value = place[3] or 100, visits = 1 } end
+	for i, place in ipairs({ ... }) do places[i] = { x = place[1], y = place[2], value = place[3] or 100, visits = 1, known = 0 } end
 	return places
 end
 local function NoTime() return 0 end
 FarmScoutDB = nil; ns = Load()
-Same(ns.BuildRoute(Places({ 100, 100 }, { 190, 100 }, { 500, 500 }), NoTime), nil, "two areas")
-Same(ns.BuildRoute({}, NoTime), nil, "no places")
-local loop = ns.BuildRoute(Places({ 100, 100 }, { 900, 900 }, { 900, 100 }, { 100, 900 }), NoTime)
+Same(ns.BuildRoute(Places({ 100, 100 }, { 190, 100 }, { 500, 500 }), NoTime, 0), nil, "two areas")
+Same(ns.BuildRoute({}, NoTime, 0), nil, "no places")
+local loop = ns.BuildRoute(Places({ 100, 100 }, { 900, 900 }, { 900, 100 }, { 100, 900 }), NoTime, 0)
 local around = 0
 for i, stop in ipairs(loop) do
 	local after = loop[i % 4 + 1]
@@ -529,15 +534,15 @@ Same(math.floor(around + 0.5), 3200, "no crossing")
 
 -- Poor areas are left out, but never below three. Time counts against an area.
 local four = Places({ 100, 100, 100 }, { 900, 900, 100 }, { 900, 100, 100 }, { 100, 900, 10 })
-Same(#ns.BuildRoute(four, NoTime), 3, "poor area")
-Same(#ns.BuildRoute(Places({ 100, 100, 100 }, { 900, 900, 100 }, { 900, 100, 1 }), NoTime), 3, "three stay")
-local slow = ns.BuildRoute(Places({ 100, 100 }, { 900, 900 }, { 900, 100 }, { 100, 900 }), function(x) return x < 500 and 180 or 0 end)
+Same(#ns.BuildRoute(four, NoTime, 0), 3, "poor area")
+Same(#ns.BuildRoute(Places({ 100, 100, 100 }, { 900, 900, 100 }, { 900, 100, 1 }), NoTime, 0), 3, "three stay")
+local slow = ns.BuildRoute(Places({ 100, 100 }, { 900, 900 }, { 900, 100 }, { 100, 900 }), function(x) return x < 500 and 180 or 0 end, 360)
 for _, stop in ipairs(slow) do Same(stop.strength, stop.x < 500 and 0.5 or 1, "time in an area") end
-local joined = ns.BuildRoute(Places({ 100, 100, 300 }, { 180, 100, 100 }, { 900, 900 }, { 900, 100 }), NoTime)
+local joined = ns.BuildRoute(Places({ 100, 100, 300 }, { 180, 100, 100 }, { 900, 900 }, { 900, 100 }), NoTime, 0)
 for _, stop in ipairs(joined) do if stop.x < 500 then Same(stop.x, 120, "middle by value"); Same(stop.visits, 2, "visits of an area") end end
 local many = {}
-for i = 0, 1599 do many[i + 1] = { x = i % 40 * 120, y = math.floor(i / 40) * 120, value = i + 1000, visits = 1 } end
-local started = os.clock(); Same(#ns.BuildRoute(many, NoTime), 20, "limit"); assert(os.clock() - started < 0.2, "too slow")
+for i = 0, 1599 do many[i + 1] = { x = i % 40 * 120, y = math.floor(i / 40) * 120, value = i + 1000, visits = 1, known = 0 } end
+local started = os.clock(); Same(#ns.BuildRoute(many, NoTime, 0), 20, "limit"); assert(os.clock() - started < 0.2, "too slow")
 
 -- A price that arrives late updates the route once
 FarmScoutDB.spots[7] = { ["1:1"] = { x = 1, y = 1, kinds = { node = 1 }, items = { [30] = 2 } } }
@@ -548,6 +553,32 @@ vendor[30] = 60
 Fire("GET_ITEM_INFO_RECEIVED", 30, true); after(); after = nil; Same(updates, 1, "price arrived")
 Same(ns.GetGatherPlaces(7, 1000, 1000, "ore")[1].value, 120, "with the price")
 Fire("GET_ITEM_INFO_RECEIVED", 30, true); Same(after, nil, "asked once"); C_Timer.After = runNow
+
+-- Known places from GatherMate2_Data: loaded once and not in a fight, near ones count as
+-- one, and the player's own finds and time weigh more and more
+hasData, fighting = true, true
+GatherMateData2HerbDB = { [7] = { [1010101000] = 1, [1040103000] = 1, [4010101000] = 1, [9010101000] = 2, [9010901000] = 2, [1010901000] = 2 } }
+GatherMateData2MineDB = { [7] = { [5010501000] = 3 } }
+FarmScoutDB = nil; ns = Load()
+Same(ns.GetRoute(7), nil, "no data in a fight"); Same(dataLoads, 0, "not loaded in a fight")
+fighting = false; Fire("PLAYER_REGEN_ENABLED")
+Same(#ns.GetRoute(7).stops, 6, "known places"); Same(ns.GetRoute(7).visits, 0, "never gathered"); Same(ns.GetRoute(7).hasKnown, true, "from the data")
+Same(dataLoads, 1, "loaded once"); Same(next(FarmScoutDB.spots), nil, "nothing saved")
+Same(#ns.GetKnownPlaces(7, "herb")[1], 5, "near ones are one"); Same(ns.GetKnownPlaces(7, "herb")[1][1].x > 0, true, "in percent")
+ns.SetSetting("routeKind", "herb"); Same(#ns.GetRoute(7).stops, 5, "only known herbs")
+ns.SetSetting("knownPlaces", false); Same(ns.GetRoute(7), nil, "turned off"); ns.SetSetting("knownPlaces", true)
+position = { 0.5, 0.5 }; ns.Open("route"); Same(ns.tabs.route.stops.text, "5", "tab where you never farmed"); ns.Toggle()
+local function Strength(places, seconds, x)
+	for _, stop in ipairs(ns.BuildRoute(places, function(at) return at < 500 and seconds or 0 end, seconds)) do
+		if (stop.x < 500) == (x < 500) then return stop.strength end
+	end
+	return 0
+end
+local function Mixed(value)
+	return { { x = 100, y = 100, value = value, visits = 5, known = 1 }, { x = 900, y = 100, value = 0, visits = 0, known = 1 }, { x = 900, y = 900, value = 0, visits = 0, known = 1 } }
+end
+Same(Strength(Mixed(1000), 60, 100), 1, "own finds win"); Same(Strength(Mixed(0), 1800, 100) < 0.2, true, "nothing found in a long time")
+hasData, GatherMateData2HerbDB, GatherMateData2MineDB = false, nil, nil
 
 -- The dashes: 100 yards north is up, or to the right while facing west
 local north = { { x = 500, y = 300 }, { x = 500, y = 290 }, { x = 500, y = 295 } }

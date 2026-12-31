@@ -19,7 +19,11 @@ For the best spots, each map is divided into areas of 20% of its width and heigh
 
 The Route tab and the world map color the areas where you fight during a session. They go from yellow over orange to red, the more fights you have there and the longer you are in combat. A fight that starts at the moment you gather doesn't count, as herbs and ore can spawn enemies.
 
-The route goes through up to 20 areas where herbs and ore were worth most for the time you spent there, because a picked node often seems to come back at another spot nearby. An area is about 200 yards wide. Chests don't count. On the Route tab, or in the menu beside the world map, you choose whether it is for herbs, ore or both.
+The route goes through up to 20 areas where herbs and ore were worth most for the time you spent there, because a picked node often seems to come back at another spot nearby. An area is about 200 yards wide. Chests don't count.
+
+If you have the addon GatherMate2_Data, which needs GatherMate2, the route also counts its herb and ore locations. Then there is a route in zones where you never farmed too. The longer you farm in an area, the more your own finds count there. FarmScout only reads that data and saves none of it, and there is a switch for it in the options.
+
+On the Route tab, or in the menu beside the world map, you choose whether it is for herbs, ore or both.
 
 FarmScout also saves when and where you gathered each herb or ore during a session, at most 2000 per map. This stays on your computer and is meant for finding out how soon nodes come back. Nothing shows it yet.
 

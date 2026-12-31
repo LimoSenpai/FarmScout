@@ -20,7 +20,7 @@ local function MapName(mapID)
 	return info and info.name or "Unknown zone"
 end
 
--- All maps with spots, by name, and the one to start with: where the player is, or else
+-- All maps with spots and the one the player is on if it has a route, by name, and the one to start with: where the player is, or else
 -- the one with the most spots.
 local function GetMaps()
 	local maps, best, most = {}, nil, 0
@@ -39,6 +39,10 @@ local function GetMaps()
 				best, most = mapID, count
 			end
 		end
+	end
+	if here and best ~= here and ns.GetRoute(here) then
+		table.insert(maps, here)
+		best = here
 	end
 	table.sort(maps, function(a, b)
 		local nameA, nameB = MapName(a), MapName(b)
@@ -393,7 +397,8 @@ function tab:Paint()
 	self.stops:SetText(route and #route.stops or 0)
 	self.length:SetText(route and BreakUpLargeNumbers(math.floor(route.length + 0.5)) .. " yards" or "–")
 	self.visits:SetText(route and route.visits or 0)
-	self.note:SetText((route and "The route goes through your richest areas, not to exact spots. Bigger dots: more value for your time."
+	local known = route and route.hasKnown and "\nIt also counts places from GatherMate2_Data." or ""
+	self.note:SetText((route and "The route goes through your richest areas, not to exact spots. Bigger dots: more value for your time." .. known
 		or "Your route shows after you gathered this in three areas of the zone.")
 		.. "\nYellow to red: how often and how long you fought there.\nTurn the mouse wheel to zoom, and drag the map to move it.")
 end
