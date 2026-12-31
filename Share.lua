@@ -131,7 +131,7 @@ local function AddText(font, isGray)
 	text:SetWordWrap(true)
 	text:SetSpacing(3)
 	if isGray then
-		text:SetTextColor(0.77, 0.77, 0.77)
+		text:SetTextColor(0.63, 0.63, 0.63)
 	end
 	return text
 end
@@ -172,7 +172,7 @@ local function AddCopyBox()
 end
 
 local function Build()
-	window = UI.Window("FarmScoutShare", "Share my spots", "DIALOG", 200)
+	window = UI.Window("FarmScoutShare", "Share my spots", "DIALOG", 100)
 	window:Hide()
 	window:SetPoint("CENTER")
 	window.intro = AddText("GameFontHighlight")
