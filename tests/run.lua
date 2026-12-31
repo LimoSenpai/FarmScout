@@ -11,6 +11,7 @@ GetTime = function() return now end
 GetServerTime = function() return 1700000000 + now end
 UnitGUID = function() return "Player-1-A" end
 UnitName = function() return "Tester" end
+GetProfessions = function() end
 UnitClass = function() return "Priest", "PRIEST", 5 end
 GetRealmName = function() return "Realm" end
 issecretvalue = function() return secret end
@@ -626,15 +627,26 @@ Same(Bank({ { 30, 15 } }, full, { { 1, 1 }, { 30, 95 }, { 1, 1 } }), "30x10 - - 
 Same(printed[1]:find("no room", 1, true) ~= nil, true, "says that it is full")
 canUse = false; Same(Bank({ { 30, 15 } }), "30x15 - - - - - - - -", "bank not available"); canUse = true
 cursor = { 0, 1, 1 }; Same(Bank({ { 30, 15 } }), "30x15 - - - - - - - -", "the player holds something"); cursor = nil
--- Taking out, for the list of this character
+-- Taking out, for a profession at the highest level
+local level = 100
+GetProfessions = function() return nil, 4, nil, 5, nil end
+GetProfessionInfo = function(index)
+	if index == 4 then return "Alchemy", 1, level, 100, 1, 1, 171, 0, 1, 1, "Midnight Alchemy" end
+	return "Fishing", 1, 100, 100, 1, 1, 356
+end
+C_TradeSkillUI = { GetTradeSkillDisplayName = function(id) return "Craft " .. id end }
+local alchemy = ns.GetTakeOut(171)
 ns.SetSetting("warbankStore", false); ns.SetSetting("warbankChat", true)
 Same(Bank({}, { { 10, 90 } }), "- - - 10x90 - - - - -", "an empty list takes nothing out")
 Same(ns.db.warbank[10], 90, "remembers what is in the bank")
-ns.SetTakeOut(10, 50)
+alchemy[10] = 50
 Same(Bank({ { 10, 20 } }, { { 10, 90 } }), "10x50 - - 10x60 - - - - -", "fills up to the amount")
 Same(#printed, 1, "one line for taking out"); Same(printed[1]:find("Taken out of the warband bank: 30 ", 1, true) ~= nil, true, "taking out in the chat")
+level = 99; Same(Bank({}, { { 10, 90 } }), "- - - 10x90 - - - - -", "not at the highest level")
+level = 100; alchemy[10] = nil; ns.GetTakeOut(164)[10] = 50
+Same(Bank({}, { { 10, 90 } }), "- - - 10x90 - - - - -", "not this profession"); ns.GetTakeOut(164)[10] = nil; alchemy[10] = 50
 Same(Bank({ { 10, 70 } }, { { 10, 90 } }), "10x70 - - 10x90 - - - - -", "has enough")
-ns.SetTakeOut(10, 150)
+alchemy[10] = 150
 Same(Bank({ { 10, 90 }, { 1, 1 } }, { { 10, 30 } }, { { 10, 100 } }), "10x100 1x1 10x50 - - - 10x70 - -", "from several stacks into several")
 Same(Bank({ { 10, 90 } }, { { 10, 30 } }), "10x100 10x20 - - - - - - -", "takes what there is")
 Same(printed[2]:find("Still missing: 30 ", 1, true) ~= nil, true, "says what is missing")
@@ -642,7 +654,7 @@ Bank({ { 10, 100 }, { 10, 20 } }); Same(#printed, 0, "says it once")
 ns.TakeOutNow(); Same(#printed, 0, "nothing without a bank")
 Same(Bank({ { 1, 1 }, { 1, 1 }, { 10, 95 } }, { { 10, 80 } }), "1x1 1x1 10x100 10x75 - - - - -", "full bags")
 Same(printed[#printed]:find("Your bags have no room", 1, true) ~= nil, true, "says that the bags are full")
-ns.SetSetting("warbankStore", true); ns.SetSetting("warbankKind", "both"); ns.SetTakeOut(10, 40)
+ns.SetSetting("warbankStore", true); ns.SetSetting("warbankKind", "both"); alchemy[10] = 40
 Same(Bank({ { 10, 60 }, { 30, 5 } }), "10x40 - - - - - 10x20 30x5 -", "stores only what is above the list")
 Same(Bank({ { 10, 10 }, { 30, 5 } }, { { 10, 80 } }), "10x40 - - 10x50 - - 30x5 - -", "stores and takes out")
 reagentSlots = 1; local plain = C_Item.GetItemInfo
@@ -653,17 +665,22 @@ C_Item.GetItemInfo = plain; reagentSlots = 0
 -- The window for the list
 SlashCmdList.FARMSCOUT("bank")
 local takeOut = named.FarmScoutTakeOut
-Same(takeOut.name.text:find("takes out", 1, true) ~= nil, true, "whose list")
+Same(takeOut.name.text, "Craft 171", "opens with the profession of this character")
+Same(takeOut.level.text, "For this character: Midnight Alchemy 100/100.", "at the highest level")
+level = 62; ns.RefreshTakeOut(); Same(takeOut.level.text, "Not yet for this character: Midnight Alchemy 62/100.", "not yet"); level = 100
+takeOut.crafts[2].scripts.OnClick(); Same(takeOut.name.text, "Craft 164", "another profession")
+Same(takeOut.level.text:find("doesn't have", 1, true) ~= nil, true, "not learned"); Same(takeOut.list.rows[1]:IsShown(), false, "its own list")
+takeOut.crafts[1].scripts.OnClick()
 Same(takeOut.now.enabled, false, "nothing to take out from without a bank")
 ns.db.warbank = { [10] = 90, [30] = 5 }; ns.RefreshTakeOut()
 Same(takeOut.bank.rows[2]:IsShown(), true, "what is in the bank")
-takeOut.bank.rows[2].scripts.OnClick(takeOut.bank.rows[2]); Same(ns.GetTakeOut()[30], 100, "a click adds it")
+takeOut.bank.rows[2].scripts.OnClick(takeOut.bank.rows[2]); Same(alchemy[30], 100, "a click adds it")
 local row = takeOut.list.rows[2]; Same(row.itemID, 30, "the new row")
-row.amount.box:SetText("250"); row.amount.box.scripts.OnEditFocusLost(row.amount.box); Same(ns.GetTakeOut()[30], 250, "types an amount")
-row.amount.box:SetText(""); row.amount.box.scripts.OnEditFocusLost(row.amount.box); Same(ns.GetTakeOut()[30], 250, "an empty amount changes nothing")
-row.remove.scripts.OnClick(row.remove); Same(ns.GetTakeOut()[30], nil, "the cross removes it"); Same(row:IsShown(), false, "and its row")
+row.amount.box:SetText("250"); row.amount.box.scripts.OnEditFocusLost(row.amount.box); Same(alchemy[30], 250, "types an amount")
+row.amount.box:SetText(""); row.amount.box.scripts.OnEditFocusLost(row.amount.box); Same(alchemy[30], 250, "an empty amount changes nothing")
+row.remove.scripts.OnClick(row.remove); Same(alchemy[30], nil, "the cross removes it"); Same(row:IsShown(), false, "and its row")
 GetCursorInfo = function() return cursor and "item", 30 end
-cursor = {}; takeOut.list.rows[1].scripts.OnReceiveDrag(); Same(ns.GetTakeOut()[30], 100, "dropped on the list"); cursor = nil
+cursor = {}; takeOut.list.rows[1].scripts.OnReceiveDrag(); Same(alchemy[30], 100, "dropped on the list"); cursor = nil
 SlashCmdList.FARMSCOUT("bank"); Same(takeOut:IsShown(), false, "closes again")
 C_Timer.After = After
 

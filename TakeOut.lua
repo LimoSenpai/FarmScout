@@ -1,5 +1,6 @@
--- The list of what a character takes out of the warband bank. At the left is what is in the
--- bank, or was at the last visit, and at the right what this character wants to carry.
+-- The lists of what crafters take out of the warband bank, one for each profession. At the
+-- left is what is in the bank, or was at the last visit, and at the right the list. It is
+-- for every character that has the profession at the highest level.
 local _, ns = ...
 
 local UI = ns.UI
@@ -13,16 +14,17 @@ local GRAY = { 0.63, 0.63, 0.63 }
 
 local window -- Made when it is first opened
 local search = ""
+local picked -- The profession whose list is shown
 
--- An item is on the list with the amount to have in the bags. Nil takes it off.
+-- An item is on the picked list with the amount to have in the bags. Nil takes it off.
 function ns.SetTakeOut(itemID, amount)
-	ns.GetTakeOut()[itemID] = amount and math.min(math.max(math.floor(amount), 1), MAX_AMOUNT) or nil
+	ns.GetTakeOut(picked)[itemID] = amount and math.min(math.max(math.floor(amount), 1), MAX_AMOUNT) or nil
 	ns.RefreshTakeOut()
 end
 
 -- One stack to start with, but not more than the usual amount
 local function Add(itemID)
-	if not ns.GetTakeOut()[itemID] then
+	if not ns.GetTakeOut(picked)[itemID] then
 		ns.SetTakeOut(itemID, math.min(C_Item.GetItemMaxStackSizeByID(itemID) or 1, DEFAULT_AMOUNT))
 	end
 end
@@ -48,7 +50,7 @@ local function AddHeading(x, line)
 	note:SetPoint("TOPLEFT", x, -52)
 	note:SetText(line)
 	note:SetTextColor(unpack(GRAY))
-	return title
+	return title, note
 end
 
 -- Things from the bags or the bank can be dropped on the list.
@@ -75,11 +77,11 @@ local function AddControls(row)
 		self:HighlightText(0, 0)
 		-- Emptied or 0: as it was. The cross takes an item off.
 		local amount = tonumber(self:GetText()) or 0
-		if row.itemID and ns.GetTakeOut()[row.itemID] then
-			ns.SetTakeOut(row.itemID, amount > 0 and amount or ns.GetTakeOut()[row.itemID])
+		if row.itemID and ns.GetTakeOut(picked)[row.itemID] then
+			ns.SetTakeOut(row.itemID, amount > 0 and amount or ns.GetTakeOut(picked)[row.itemID])
 		end
 	end)
-	UI.Tooltip(box, "Up to", "How many of this item to have in your bags. When you open a bank, FarmScout takes out what is missing.")
+	UI.Tooltip(box, "Up to", "How many of this item to have in the bags. When a crafter opens a bank, FarmScout takes out what is missing.")
 	row.remove = CreateFrame("Button", nil, row, "UIPanelCloseButton")
 	row.remove:SetSize(20, 20)
 	row.remove:SetPoint("RIGHT", -8, 0)
@@ -91,6 +93,61 @@ local function AddControls(row)
 	row:SetScript("OnReceiveDrag", OnDrop)
 end
 
+local function NameOf(craft)
+	local name = C_TradeSkillUI.GetTradeSkillDisplayName(craft.id)
+	return name and name ~= "" and name or craft.name
+end
+
+local function Pick(craftID)
+	-- An amount that is being typed belongs to the list before
+	for _, row in ipairs(window.list.rows) do
+		row.amount.box:ClearFocus()
+	end
+	picked = craftID
+	ns.RefreshTakeOut()
+end
+
+-- One button for each profession, above the list
+local function AddCrafts(right)
+	window.crafts = {}
+	for i, craft in ipairs(ns.CRAFTS) do
+		local button = CreateFrame("Button", nil, window)
+		button:SetSize(20, 20)
+		button:SetPoint("TOPRIGHT", right - (#ns.CRAFTS - i) * 24, -30)
+		local icon = button:CreateTexture(nil, "ARTWORK")
+		icon:SetTexture("Interface\\Icons\\" .. craft.icon)
+		icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+		icon:SetAllPoints()
+		button.icon = icon
+		local line = button:CreateTexture(nil, "OVERLAY")
+		line:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -1)
+		line:SetPoint("TOPRIGHT", button, "BOTTOMRIGHT", 0, -1)
+		line:SetHeight(2)
+		ns.WithAccent(function(r, g, b)
+			line:SetColorTexture(r, g, b)
+		end)
+		button.line = line
+		button:SetScript("OnClick", function()
+			Pick(craft.id)
+		end)
+		UI.Tooltip(button, NameOf(craft))
+		window.crafts[i] = button
+	end
+end
+
+-- Opens with a profession that this character has, best at the highest level.
+local function FirstCraft()
+	local learned
+	for _, craft in ipairs(ns.CRAFTS) do
+		if ns.IsMaxCraft(craft.id) then
+			return craft.id
+		elseif ns.GetCraftLevel(craft.id) then
+			learned = learned or craft.id
+		end
+	end
+	return learned or ns.CRAFTS[1].id
+end
+
 local function Build()
 	window = UI.Window("FarmScoutTakeOut", "Take out of the warband bank", "DIALOG", 200)
 	window:Hide()
@@ -99,7 +156,8 @@ local function Build()
 	local right = MARGIN + PANE_WIDTH + GAP
 
 	AddHeading(MARGIN + 2, "Click an item to add it."):SetText("In the warband bank")
-	window.name = AddHeading(right + 2, "Fills your bags up to this amount when you open a bank.")
+	window.name, window.level = AddHeading(right + 2, "")
+	AddCrafts(-MARGIN)
 
 	window.search = AddBox(window, 150)
 	window.search:SetPoint("TOPRIGHT", window, "TOPLEFT", MARGIN + PANE_WIDTH, -40)
@@ -168,7 +226,18 @@ function ns.RefreshTakeOut()
 	if not window or not window:IsShown() then
 		return
 	end
-	window.name:SetText(UnitName("player") .. " takes out")
+	for i, craft in ipairs(ns.CRAFTS) do
+		local button, isPicked = window.crafts[i], craft.id == picked
+		button.line:SetShown(isPicked)
+		button.icon:SetAlpha(isPicked and 1 or 0.5)
+		if isPicked then
+			window.name:SetText(NameOf(craft))
+		end
+	end
+	local level, highest, line = ns.GetCraftLevel(picked)
+	local isFor = ns.IsMaxCraft(picked)
+	window.level:SetText(not level and "Not for this character, who doesn't have this profession."
+		or ("%s this character: %s %d/%d."):format(isFor and "For" or "Not yet for", line, level, highest))
 
 	local found = {}
 	for itemID, count in pairs(ns.db.warbank or {}) do
@@ -183,7 +252,7 @@ function ns.RefreshTakeOut()
 		or search ~= "" and "Nothing with this name." or "There is nothing in it that can be stacked.")
 
 	local inBags = ns.CountBags()
-	local entries = Entries(ns.GetTakeOut(), function(name, itemID)
+	local entries = Entries(ns.GetTakeOut(picked), function(name, itemID)
 		return { name, BreakUpLargeNumbers(inBags[itemID] or 0), "" }
 	end)
 	-- Rows are used again for other items, so an amount that is being typed is saved first.
@@ -193,7 +262,7 @@ function ns.RefreshTakeOut()
 			return
 		end
 	end
-	window.list:Show(entries, PANE_WIDTH, nil, "Nothing yet. Click an item at the left, or drop one from your bags here.")
+	window.list:Show(entries, PANE_WIDTH, nil, "Nothing yet. Click an item at the left, or drop one from your bags here. Every character with this profession at the highest level then takes it out when opening a bank.")
 	for i, entry in ipairs(entries) do
 		local row = window.list.rows[i]
 		if not row.amount then
@@ -201,18 +270,21 @@ function ns.RefreshTakeOut()
 		end
 		row.itemID, row.index = entry.key, i
 		if not row.amount.box:HasFocus() then
-			row.amount.box:SetText(ns.GetTakeOut()[entry.key])
+			row.amount.box:SetText(ns.GetTakeOut(picked)[entry.key])
 		end
 	end
 
 	local isOpen = ns.IsWarbankOpen()
 	window.note:SetText(isOpen and "" or ns.db.warbank and "The warband bank as of your last visit." or "")
-	window.now:SetEnabled(isOpen and next(ns.GetTakeOut()) ~= nil)
+	window.now:SetEnabled(isOpen and next(ns.GetNeeded()) ~= nil)
 end
 
 function ns.ToggleTakeOut()
 	if not window then
 		Build()
+	end
+	if not window:IsShown() then
+		picked = FirstCraft()
 	end
 	window:SetShown(not window:IsShown())
 	if window:IsShown() then

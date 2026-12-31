@@ -95,16 +95,65 @@ function ns.CountBags()
 	return Count(EachInBags)
 end
 
--- What this character takes out: amounts by item, to have that many in the bags.
-function ns.GetTakeOut()
-	local me = UnitGUID("player")
-	ns.db.takeOut[me] = ns.db.takeOut[me] or {}
-	return ns.db.takeOut[me]
+-------------------------------------------------------------------------------
+-- What a crafter takes out
+-------------------------------------------------------------------------------
+
+-- The professions that make things, by the number of their skill line
+ns.CRAFTS = {
+	{ id = 171, name = "Alchemy", icon = "Trade_Alchemy" },
+	{ id = 164, name = "Blacksmithing", icon = "Trade_BlackSmithing" },
+	{ id = 333, name = "Enchanting", icon = "Trade_Engraving" },
+	{ id = 202, name = "Engineering", icon = "Trade_Engineering" },
+	{ id = 773, name = "Inscription", icon = "INV_Inscription_Tradeskill01" },
+	{ id = 755, name = "Jewelcrafting", icon = "INV_Misc_Gem_01" },
+	{ id = 165, name = "Leatherworking", icon = "INV_Misc_ArmorKit_17" },
+	{ id = 197, name = "Tailoring", icon = "Trade_Tailoring" },
+	{ id = 185, name = "Cooking", icon = "INV_Misc_Food_15" },
+}
+
+-- The list of a profession, for all characters: amounts by item, to have in the bags.
+function ns.GetTakeOut(craftID)
+	ns.db.takeOut[craftID] = ns.db.takeOut[craftID] or {}
+	return ns.db.takeOut[craftID]
 end
 
--- How many of each item to store. What this character takes out stays in the bags.
+-- The level of this character in a profession, the highest one, and what it is a level in
+-- ("Midnight Alchemy"). It is the same as in the game's professions book. Nil if not learned.
+function ns.GetCraftLevel(craftID)
+	local first, second, _, _, cooking = GetProfessions()
+	for _, index in pairs({ first or false, second or false, cooking or false }) do
+		if index then
+			local name, _, level, highest, _, _, id, _, _, _, line = GetProfessionInfo(index)
+			if id == craftID then
+				return level, highest, line or name
+			end
+		end
+	end
+end
+
+function ns.IsMaxCraft(craftID)
+	local level, highest = ns.GetCraftLevel(craftID)
+	return level ~= nil and highest > 0 and level >= highest
+end
+
+-- What this character should have in the bags: the lists of the professions that it has at
+-- the highest level. If two of them have the same item, the larger amount counts.
+function ns.GetNeeded()
+	local needed = {}
+	for _, craft in ipairs(ns.CRAFTS) do
+		if ns.IsMaxCraft(craft.id) then
+			for itemID, amount in pairs(ns.GetTakeOut(craft.id)) do
+				needed[itemID] = math.max(needed[itemID] or 0, amount)
+			end
+		end
+	end
+	return needed
+end
+
+-- How many of each item to store. What this character needs for crafting stays in the bags.
 local function PlanStore()
-	local plan, looted, needed = {}, Looted(), ns.GetTakeOut()
+	local plan, looted, needed = {}, Looted(), ns.GetNeeded()
 	if not ns.GetSetting("warbankStore") then
 		return plan
 	end
@@ -125,7 +174,7 @@ end
 -- How many of each item to take out, and how many are missing for that.
 local function PlanTake(inBags, inBank)
 	local plan, short = {}, {}
-	for itemID, wanted in pairs(ns.GetTakeOut()) do
+	for itemID, wanted in pairs(ns.GetNeeded()) do
 		local missing = wanted - (inBags[itemID] or 0)
 		local amount = math.min(missing, inBank[itemID] or 0)
 		if amount > 0 then

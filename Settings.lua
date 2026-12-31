@@ -200,7 +200,7 @@ ns.settings = {
 			ns.ToggleTakeOut()
 		end,
 		label = "Take items out",
-		explanation = "Each character has a list of items to have in the bags, such as materials for a crafter. When you open a bank, FarmScout takes out what is missing. An empty list takes nothing out.",
+		explanation = "Each profession has a list of items for its crafters. When a character with this profession at the highest level opens a bank, FarmScout takes out what is missing in the bags. An empty list takes nothing out.",
 	},
 	{
 		key = "warbankChat",
