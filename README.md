@@ -41,6 +41,10 @@ The dashed route, with arrows for the direction, goes through your richest areas
 
 `lua5.1 tests/run.lua` from this folder tests the tracking outside the game.
 
+## Website
+
+The folder `website` is the page where players will send in their herb and ore spots. It isn't part of the addon, so leave it out of the release zip and the AddOns folder. Its own [README](website/README.md) says how it works.
+
 ## License
 
 MIT

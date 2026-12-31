@@ -1,0 +1,66 @@
+@font-face { font-family: Barlow; font-weight: 400; font-display: swap; src: url(/fonts/barlow-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 600; font-display: swap; src: url(/fonts/barlow-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 700; font-display: swap; src: url(/fonts/barlow-latin-700-normal.woff2) format("woff2"); }
+
+:root {
+	color-scheme: dark;
+	--ground: #171d1c;
+	--deep: #111716;
+	--line: #34413d;
+	--text: #f1f5f2;
+	--soft: #d3dcd7;
+	--quiet: #b9c5bf;
+	--green: #a6e05f;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--ground); color: var(--text); font: 17px/1.5 Barlow, "Segoe UI", sans-serif; }
+a { color: var(--green); }
+a:hover { color: #c9f58f; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+h1, h2, p { margin: 0; overflow-wrap: anywhere; }
+h1:focus-visible { outline: none; } /* Only focused so that screen readers go on there */
+h1 { font-size: clamp(30px, 5vw, 44px); line-height: 1.12; }
+h2 { font-size: 19px; margin-bottom: 4px; }
+p, li { color: var(--soft); }
+button, input, textarea { font: inherit; }
+
+.page { max-width: 1040px; min-height: 100vh; margin: 0 auto; padding: 20px 20px 28px; display: flex; flex-direction: column; gap: 28px; }
+.brand { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 700; color: var(--text); text-decoration: none; align-self: flex-start; }
+.brand:hover { color: var(--text); }
+main { flex: 1; }
+main > section, .stack { display: flex; flex-direction: column; gap: 28px; }
+.head { display: flex; flex-direction: column; gap: 8px; }
+.head p, .narrow { max-width: 640px; }
+footer { display: flex; flex-wrap: wrap; gap: 4px 24px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 15px; }
+footer a { padding: 10px 0; }
+
+.finds { display: flex; flex-wrap: wrap; gap: 28px; }
+.finds > :first-child { flex: 999 1 460px; min-width: 0; }
+.finds > :last-child { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+#map { display: block; width: 100%; background: var(--deep); border-radius: 10px; }
+#map .grid { stroke: #27322f; stroke-width: 2; }
+.herb { fill: var(--green); }
+.ore { fill: #fff; }
+.key { display: flex; gap: 20px; margin-top: 10px; font-size: 15px; color: var(--soft); }
+.key span { display: flex; align-items: center; gap: 8px; }
+#zones { display: flex; flex-direction: column; gap: 10px; max-height: 320px; overflow-y: auto; padding: 3px; margin: -3px; }
+#zones button { min-height: 52px; flex: none; padding: 8px 14px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 12px; text-align: left; cursor: pointer; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--text); }
+#zones button:hover { border-color: var(--quiet); }
+#zones button[aria-pressed="true"] { background: #24302c; border-color: var(--green); }
+#zones b { font-weight: 600; }
+#zones span, .small { font-size: 15px; color: var(--quiet); }
+
+.main { min-height: 54px; margin-top: 6px; padding: 0 28px; border: 0; border-radius: 12px; background: var(--green); color: #131a12; font-size: 19px; font-weight: 700; cursor: pointer; }
+.main:hover { background: #bbee7c; }
+.main:disabled { background: #55624c; color: #e4eadf; cursor: default; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 20px 28px; }
+.error { color: #ffc2b4; }
+form { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: 640px; }
+label { font-weight: 600; }
+textarea, input { width: 100%; padding: 12px 14px; border: 1px solid #5d6f69; border-radius: 10px; background: var(--deep); color: var(--text); }
+textarea { min-height: 120px; resize: vertical; }
+ol, ul { margin: 0; padding-left: 22px; }
+.box { padding: 18px 20px; border: 1px solid var(--line); border-radius: 12px; }
+.number { margin: 12px 0 10px; font-size: 28px; font-weight: 700; letter-spacing: .06em; color: var(--text); }
+.address { white-space: pre-line; }
