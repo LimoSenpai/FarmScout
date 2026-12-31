@@ -9,14 +9,14 @@ local MIN_SECONDS = 180 -- Before that, gold per hour says little
 
 local lastTick
 
-local function KeyOf(x, y)
+function ns.AreaKey(x, y)
 	return math.floor(x * 10) .. ":" .. math.floor(y * 10)
 end
 
 local function GetArea(mapID, x, y)
 	local areas = ns.db.areas[mapID] or {}
 	ns.db.areas[mapID] = areas
-	local key = KeyOf(x, y)
+	local key = ns.AreaKey(x, y)
 	local area = areas[key]
 	if not area then
 		area = { seconds = 0, visits = 0, money = 0, last = 0 }
@@ -47,6 +47,21 @@ function ns.CountAreaTime()
 			area.seconds = area.seconds + elapsed
 		end
 	end
+end
+
+-- How long the player was in each square of a zone, by the key of the square, and in the
+-- whole zone.
+function ns.GetZoneSeconds(main)
+	local bySquare, all = {}, 0
+	ns.EachPart(main, function(mapID, Put)
+		for key, area in pairs(ns.db.areas[mapID] or {}) do
+			local column, row = key:match("^(%-?%d+):(%-?%d+)$")
+			local square = ns.AreaKey(Put((column + 0.5) / 10, (row + 0.5) / 10))
+			bySquare[square] = (bySquare[square] or 0) + area.seconds
+			all = all + area.seconds
+		end
+	end)
+	return bySquare, all
 end
 
 function ns.AddAreaMoney(copper)

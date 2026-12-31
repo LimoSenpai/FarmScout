@@ -28,16 +28,13 @@ StaticPopupDialogs.FARMSCOUT_RELOAD = {
 	preferredIndex = 3,
 }
 
--- The settings of a group that are not hidden. The release notes come last.
+-- The settings of a group that are not hidden.
 local function Visible(group)
 	local list = {}
 	for _, setting in ipairs(ns.settings) do
 		if setting.group == group.key and not (setting.isHidden and setting.isHidden()) then
 			table.insert(list, setting)
 		end
-	end
-	if ns.hasNews and group == ns.settingGroups[#ns.settingGroups] then
-		table.insert(list, NEWS)
 	end
 	return list
 end
@@ -94,13 +91,13 @@ end
 UI.Switch = CreateSwitch
 
 -- Each click takes the next value.
-local function CreateChoice(parent, setting)
+local function CreateChoice(parent, setting, width)
 	local button
 	local function Paint()
 		local value = ns.GetSetting(setting.key)
 		button:SetText(setting.names and setting.names[value] or value)
 	end
-	button = UI.Button(parent, "", setting.names and 90 or 60, function()
+	button = UI.Button(parent, "", width or setting.names and 90 or 60, function()
 		local index = 0
 		for i, value in ipairs(setting.choices) do
 			if value == ns.GetSetting(setting.key) then
@@ -111,9 +108,11 @@ local function CreateChoice(parent, setting)
 		Paint()
 	end)
 	button:SetScript("OnShow", Paint)
+	button.Paint = Paint
 	Paint()
 	return button
 end
+UI.Choice = CreateChoice
 
 local function AddRow(box, index, setting)
 	local row = CreateFrame("Frame", nil, box)
@@ -137,6 +136,9 @@ end
 -- Returns the height of the box.
 local function AddGroup(group, x, y)
 	local list = Visible(group)
+	if ns.hasNews and group == ns.settingGroups[#ns.settingGroups] then
+		table.insert(list, NEWS) -- Not on the LimoUI page, which has its own button for all addons
+	end
 	local height = TITLE_HEIGHT + #list * ROW_HEIGHT + 6
 	local box = UI.Pane(options)
 	box:SetPoint("TOPLEFT", x, -y)
@@ -191,17 +193,13 @@ local function DescribeForLimoUI(group)
 	local list = {}
 	for _, setting in ipairs(Visible(group)) do
 		local entry = { name = setting.label, tooltip = setting.explanation }
-		if setting.button then
-			entry.type, entry.text, entry.onClick = "button", setting.button, setting.onClick
-		else
-			entry.type = setting.choices and "choice" or "switch"
-			entry.reload = setting.needsReload
-			entry.get = function()
-				return ns.GetSetting(setting.key)
-			end
-			entry.set = function(value)
-				ns.SetSetting(setting.key, value)
-			end
+		entry.type = setting.choices and "choice" or "switch"
+		entry.reload = setting.needsReload
+		entry.get = function()
+			return ns.GetSetting(setting.key)
+		end
+		entry.set = function(value)
+			ns.SetSetting(setting.key, value)
 		end
 		if setting.choices then
 			entry.choices = {}

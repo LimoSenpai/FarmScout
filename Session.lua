@@ -9,6 +9,8 @@
 -- Time passes without a call, so a display of gold per hour also has to refresh itself.
 local addonName, ns = ...
 
+local MAX_GATHERS = 2000 -- Per map. The oldest go first
+
 local callbacks = {}
 local me -- The GUID of this character
 local countedSince -- GetTime() up to which the running session's seconds are saved
@@ -177,6 +179,28 @@ function ns.AddSpot(mapID, x, y, kind, itemID, count, isNewVisit)
 	end
 end
 
+-- One line for every herb or ore gathered, to find out later how soon they come back.
+-- It stays on the player's computer. x and y go from 0 to 1000. node is the game's number
+-- for this sort of herb or ore, and shard for the copy of the zone that the player was in.
+function ns.AddGather(mapID, x, y, kind, time, node, shard)
+	if not Counting() then
+		return
+	end
+	local gathers = ns.db.gathers[mapID] or {}
+	ns.db.gathers[mapID] = gathers
+	table.insert(gathers, {
+		time = time,
+		x = math.floor(x * 1000),
+		y = math.floor(y * 1000),
+		kind = kind,
+		node = node,
+		shard = shard,
+	})
+	if #gathers > MAX_GATHERS then
+		table.remove(gathers, 1)
+	end
+end
+
 function ns.GetSpots(mapID)
 	return ns.db.spots[mapID] or {}
 end
@@ -271,6 +295,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 			db.current = db.current or {} -- The running session per character
 			db.history = db.history or {}
 			db.spots = db.spots or {} -- Per map
+			db.gathers = db.gathers or {} -- Per map, see ns.AddGather
 			db.areas = db.areas or {} -- Per map, see Areas.lua
 			db.combat = db.combat or {} -- Per map, see Fights.lua. Before 1.0.0 it was db.fights,
 			-- which also counted the enemies that spawn from herbs and ore

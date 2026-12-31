@@ -31,6 +31,16 @@ local function OpenMenu(owner)
 			end)
 		end
 		menu:CreateDivider()
+		menu:CreateTitle("Route for")
+		local kinds = ns.FindSetting("routeKind")
+		for _, kind in ipairs(kinds.choices) do
+			menu:CreateRadio(kinds.names[kind], function()
+				return ns.GetSetting("routeKind") == kind
+			end, function()
+				ns.SetSetting("routeKind", kind)
+			end)
+		end
+		menu:CreateDivider()
 		menu:CreateButton("Open the Route tab", function()
 			ns.Open("route")
 		end)
@@ -43,9 +53,9 @@ local function ShowTooltip(self)
 	GameTooltip:SetText("FarmScout", 1, 1, 1)
 	local route = drawnMap and ns.GetRoute(drawnMap)
 	if route then
-		GameTooltip:AddLine(("Your route here has %d stops."):format(#route.stops), 1, 1, 1)
+		GameTooltip:AddLine(("Your route here goes through %d areas."):format(#route.stops), 1, 1, 1)
 	else
-		GameTooltip:AddLine("There is no route here yet. It needs three places in a zone where you gathered.", 1, 1, 1, true)
+		GameTooltip:AddLine("There is no route here yet. It needs three areas in a zone where you gathered.", 1, 1, 1, true)
 	end
 	GameTooltip:AddLine("Click: choose what the map shows")
 	GameTooltip:Show()
@@ -128,13 +138,15 @@ end
 local function Draw(mapID, canvas, scale)
 	local isOn = ns.GetSetting("worldMap")
 	button:SetShown(isOn)
-	local hasSpots = isOn and mapID ~= nil and next(ns.GetSpots(mapID)) ~= nil
-	view:SetShown(hasSpots)
-	if hasSpots then
+	local showRoute = ns.GetSetting("worldMapRoute")
+	local hasSomething = isOn and mapID ~= nil
+		and (ns.HasSpots(ns.GetMainMap(mapID)) or showRoute and ns.GetRoute(mapID) ~= nil)
+	view:SetShown(hasSomething)
+	if hasSomething then
 		-- The game zooms by scaling the map. Undone here, so that lines keep their thickness.
 		view:SetScale(1 / scale)
 		view:Draw(mapID, canvas:GetWidth() * scale, canvas:GetHeight() * scale, {
-			route = ns.GetSetting("worldMapRoute"),
+			route = showRoute,
 			enemies = ns.GetSetting("routeEnemies"),
 			spots = ns.GetSetting("worldMapSpots"),
 		})

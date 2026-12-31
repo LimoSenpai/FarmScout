@@ -7,6 +7,8 @@
 --   isHidden     whether to leave the setting out
 local _, ns = ...
 
+local RING_RANGES = { 25, 50, 75, 100, 125, 150, 175, 200 }
+
 local function Hidden()
 	return true
 end
@@ -16,6 +18,7 @@ ns.settingGroups = {
 	{ key = "button", title = "FarmScout button", column = 1 },
 	{ key = "sessions", title = "Sessions", column = 1 },
 	{ key = "hud", title = "Map HUD", column = 2 },
+	{ key = "rings", title = "Map HUD: distance rings", column = 2 },
 	{ key = "windows", title = "Windows and world map", column = 1 },
 }
 
@@ -93,19 +96,49 @@ ns.settings = {
 		explanation = "A line shows where you have been while the HUD was open.",
 	},
 	{
-		key = "hudRings",
-		group = "hud",
+		key = "hudNodeRing",
+		group = "rings",
 		default = true,
-		label = "Show distance rings",
-		explanation = "Thin rings at 50, 100 and 200 yards around you.",
+		label = "Herb and ore ring",
+		explanation = "A colored ring at the distance where herbs and ore show up.",
 	},
 	{
 		key = "hudNodeRange",
-		group = "hud",
-		default = 155,
-		choices = { 0, 90, 115, 155 },
-		label = "Herb and ore range",
-		explanation = "A colored ring at the distance where herbs and ore show up, in yards. It is about 155 in newer zones, 115 on the Dragon Isles and 90 in older ones. 0 hides it.",
+		group = "rings",
+		default = 165,
+		choices = { 90, 115, 155, 160, 165, 170, 175, 180, 185, 190, 195, 200 },
+		label = "Herb and ore ring: yards",
+		explanation = "Estimates: 155 to 170 yards in newer zones, 115 on the Dragon Isles and 90 in older ones. Set it to where herbs and ore show up for you.",
+	},
+	{
+		key = "hudRing1",
+		group = "rings",
+		default = true,
+		label = "First ring",
+		explanation = "A thin white ring around you.",
+	},
+	{
+		key = "hudRing1Range",
+		group = "rings",
+		default = 50,
+		choices = RING_RANGES,
+		label = "First ring: yards",
+		explanation = "How far the ring is from you. The map shows a little over 200 yards.",
+	},
+	{
+		key = "hudRing2",
+		group = "rings",
+		default = true,
+		label = "Second ring",
+		explanation = "A thin white ring around you.",
+	},
+	{
+		key = "hudRing2Range",
+		group = "rings",
+		default = 100,
+		choices = RING_RANGES,
+		label = "Second ring: yards",
+		explanation = "How far the ring is from you. The map shows a little over 200 yards.",
 	},
 	{
 		key = "worldMap",
@@ -113,6 +146,16 @@ ns.settings = {
 		default = true,
 		label = "Route on the world map",
 		explanation = "Shows your route on the game's own map. A button beside the map has a menu for what you see.",
+	},
+	{
+		key = "knownPlaces",
+		group = "windows",
+		default = true,
+		label = "Use places from GatherMate2",
+		explanation = "The route also counts the herb and ore locations of the addon GatherMate2_Data. The longer you farm in an area, the more your own finds count there.",
+		isHidden = function()
+			return not ns.HasKnownPlaces()
+		end,
 	},
 	{
 		key = "matchEllesmereUI",
@@ -125,12 +168,27 @@ ns.settings = {
 			return not (EllesmereUI and EllesmereUI.RegisterSkin)
 		end,
 	},
-	-- These have their switches where the route is shown.
+	-- These have their controls where the route is shown.
+	{
+		key = "routeKind",
+		default = "both",
+		choices = { "both", "herb", "ore" },
+		names = { both = "Herbs and ore", herb = "Herbs", ore = "Ore" },
+		isHidden = Hidden,
+	},
 	{ key = "worldMapRoute", default = true, isHidden = Hidden },
 	{ key = "routeEnemies", default = true, isHidden = Hidden },
 	{ key = "worldMapSpots", default = false, isHidden = Hidden },
 	{ key = "routeSpots", default = false, isHidden = Hidden },
 }
+
+function ns.FindSetting(key)
+	for _, setting in ipairs(ns.settings) do
+		if setting.key == key then
+			return setting
+		end
+	end
+end
 
 function ns.GetSetting(key)
 	return ns.db.settings[key]
@@ -138,15 +196,27 @@ end
 
 function ns.SetSetting(key, value)
 	ns.db.settings[key] = value
-	for _, setting in ipairs(ns.settings) do
-		if setting.key == key and setting.apply then
-			setting.apply()
-		end
+	local setting = ns.FindSetting(key)
+	if setting and setting.apply then
+		setting.apply()
 	end
 	ns.Changed()
 end
 
+-- Until 1.0.0 one switch was for all thin rings, and a range of 0 hid the colored one.
+local function TakeOverRings(settings)
+	if settings.hudRings == false then
+		settings.hudRing1, settings.hudRing2 = false, false
+	end
+	settings.hudRings = nil
+	settings.hudRing3, settings.hudRing3Range = nil, nil -- Until 1.0.1 there was a third one
+	if settings.hudNodeRange == 0 then
+		settings.hudNodeRing, settings.hudNodeRange = false, nil
+	end
+end
+
 function ns.StartSettings()
+	TakeOverRings(ns.db.settings)
 	for _, setting in ipairs(ns.settings) do
 		if ns.db.settings[setting.key] == nil then
 			ns.db.settings[setting.key] = setting.default

@@ -12,15 +12,16 @@ local SECONDS_PER_FIGHT = 20 -- So long in combat weighs as much as one more fig
 local FULL_HEAT = 10 -- The least it takes for the last color
 local HEAT = { { 1, 0.85, 0.1 }, { 1, 0.45, 0.05 }, { 1, 0.08, 0.08 } } -- Yellow, orange, red
 
-local routes = {} -- By map, until something changes
+local routes, totals = {}, {} -- By zone, until something changes
 
 ns.OnChange(function()
-	routes = {}
+	routes, totals = {}, {}
 end)
 
--- The round of a map: stops with x and y from 0 to 1 and visits, its length in yards and
--- the visits of all stops. Nil while there are too few places.
-function ns.GetRoute(mapID)
+-- The round of the zone that a map belongs to: stops with x and y from 0 to 1, visits and strength, its length in
+-- yards, and the visits of all stops. Nil while there are too few areas.
+function ns.GetRoute(anyMap)
+	local mapID = ns.GetMainMap(anyMap)
 	if routes[mapID] ~= nil then
 		return routes[mapID] or nil
 	end
@@ -29,18 +30,14 @@ function ns.GetRoute(mapID)
 	if not width or width <= 0 or height <= 0 then
 		return nil
 	end
-	local spots = ns.GetSpots(mapID)
-	local places = ns.BuildRoute(spots, width, height)
+	local places = ns.BuildMapRoute(mapID, width, height)
 	if not places then
 		return nil
 	end
 	local route = { stops = {}, length = 0, visits = 0 }
 	for i, place in ipairs(places) do
-		local x, y = place.x / width, place.y / height
-		local spot = spots[math.floor(x * 100) .. ":" .. math.floor(y * 100)]
-		local visits = spot and spot.kinds.node or 1
-		route.stops[i] = { x = x, y = y, visits = visits }
-		route.visits = route.visits + visits
+		route.stops[i] = { x = place.x / width, y = place.y / height, visits = place.visits, strength = place.strength }
+		route.visits = route.visits + place.visits
 		local after = places[i % #places + 1]
 		route.length = route.length + math.sqrt((after.x - place.x) ^ 2 + (after.y - place.y) ^ 2)
 	end
@@ -48,28 +45,44 @@ function ns.GetRoute(mapID)
 	return route
 end
 
--- Where the player often fights: x and y from 0 to 1, and strength up to 1, which grows
--- with the number of fights and the time in combat.
-function ns.GetEnemyAreas(mapID)
-	local groups, areas, most = {}, {}, FULL_HEAT
-	for _, fight in pairs(ns.GetFights(mapID)) do
-		local key = math.floor(fight.x / FIGHT_GROUP) .. ":" .. math.floor(fight.y / FIGHT_GROUP)
-		local group = groups[key]
-		if not group then
-			group = { x = 0, y = 0, count = 0, heat = 0 }
-			groups[key] = group
+-- What the route of a zone is chosen from, for the kind the player wants: how often they gathered
+-- in the whole zone, and the number of places known from another addon.
+function ns.GetGatherTotals(mapID)
+	local total = totals[mapID]
+	if not total then
+		total = { visits = 0, known = 0 }
+		totals[mapID] = total
+		for _, place in ipairs(ns.GetGatherPlaces(mapID, 1, 1, ns.GetSetting("routeKind"))) do
+			total.visits, total.known = total.visits + place.visits, total.known + place.known
 		end
-		group.x = group.x + (fight.x + 0.5) * fight.count
-		group.y = group.y + (fight.y + 0.5) * fight.count
-		group.count = group.count + fight.count
-		group.heat = group.heat + fight.count + fight.seconds / SECONDS_PER_FIGHT
-		most = math.max(most, group.heat)
 	end
+	return total
+end
+
+-- Where the player often fights in a zone: x and y from 0 to 1, and strength up to 1, which grows
+-- with the number of fights and the time in combat.
+function ns.GetEnemyAreas(main)
+	local groups, areas, most = {}, {}, FULL_HEAT
+	ns.EachPart(main, function(mapID, Put)
+		for _, fight in pairs(ns.GetFights(mapID)) do
+			local x, y = Put((fight.x + 0.5) / 100, (fight.y + 0.5) / 100)
+			local key = math.floor(x * 100 / FIGHT_GROUP) .. ":" .. math.floor(y * 100 / FIGHT_GROUP)
+			local group = groups[key]
+			if not group then
+				group = { x = 0, y = 0, count = 0, heat = 0 }
+				groups[key] = group
+			end
+			group.x, group.y = group.x + x * fight.count, group.y + y * fight.count
+			group.count = group.count + fight.count
+			group.heat = group.heat + fight.count + fight.seconds / SECONDS_PER_FIGHT
+			most = math.max(most, group.heat)
+		end
+	end)
 	for _, group in pairs(groups) do
 		if group.count >= MIN_FIGHTS then
 			table.insert(areas, {
-				x = group.x / group.count / 100,
-				y = group.y / group.count / 100,
+				x = group.x / group.count,
+				y = group.y / group.count,
 				strength = group.heat / most,
 			})
 		end
@@ -168,29 +181,43 @@ function ns.CreateRouteView(parent)
 	end
 
 	-- width and height: of the picture of the map, which the view covers.
-	-- show: what to draw, any of route, enemies and spots.
+	-- show: what to draw, any of route, enemies and spots. On a smaller map in a zone, that is
+	-- the part of the zone's that lies there.
 	function view:Draw(mapID, width, height, show)
 		for _, pool in ipairs(pools) do
 			pool.Clear()
 		end
 		self:SetSize(width, height)
 		local r, g, b = ns.Accent()
+		local main, place = ns.GetMainMap(mapID)
+		local function Pixels(x, y)
+			return (x - place.left) / place.width * width, (y - place.top) / place.height * height
+		end
+		local function IsInside(x, y)
+			return x >= 0 and x <= width and y >= 0 and y <= height
+		end
 
 		if show.enemies then
-			for _, area in ipairs(ns.GetEnemyAreas(mapID)) do
-				local glow = glows.Take()
-				local size = width * (0.09 + 0.05 * area.strength)
-				glow:ClearAllPoints()
-				glow:SetPoint("CENTER", self, "TOPLEFT", area.x * width, -area.y * height)
-				glow:SetSize(size, size)
-				local red, green, blue = ns.HeatColor(area.strength)
-				glow:SetVertexColor(red, green, blue, 0.6 + 0.35 * area.strength)
+			for _, area in ipairs(ns.GetEnemyAreas(main)) do
+				local x, y = Pixels(area.x, area.y)
+				if IsInside(x, y) then
+					local glow = glows.Take()
+					local size = width / place.width * (0.09 + 0.05 * area.strength)
+					glow:ClearAllPoints()
+					glow:SetPoint("CENTER", self, "TOPLEFT", x, -y)
+					glow:SetSize(size, size)
+					local red, green, blue = ns.HeatColor(area.strength)
+					glow:SetVertexColor(red, green, blue, 0.6 + 0.35 * area.strength)
+				end
 			end
 		end
 		if show.spots then
-			for _, spot in pairs(ns.GetSpots(mapID)) do
-				DrawDot((spot.x + 0.5) / 100 * width, (spot.y + 0.5) / 100 * height, 4, 0.85, 0.85, 0.85)
-			end
+			ns.EachSpot(main, function(_, spotX, spotY)
+				local x, y = Pixels(spotX, spotY)
+				if IsInside(x, y) then
+					DrawDot(x, y, 4, 0.85, 0.85, 0.85)
+				end
+			end)
 		end
 
 		local route = show.route and ns.GetRoute(mapID)
@@ -200,12 +227,17 @@ function ns.CreateRouteView(parent)
 		local stops, legs, total = route.stops, {}, 0
 		for i, stop in ipairs(stops) do
 			local after = stops[i % #stops + 1]
-			local leg = { x = stop.x * width, y = stop.y * height }
-			local alongX, alongY = after.x * width - leg.x, after.y * height - leg.y
-			leg.length = math.sqrt(alongX ^ 2 + alongY ^ 2)
-			leg.alongX, leg.alongY = alongX / math.max(leg.length, 1), alongY / math.max(leg.length, 1)
-			legs[i] = leg
-			total = total + leg.length
+			local x1, y1 = Pixels(stop.x, stop.y)
+			local x2, y2 = Pixels(after.x, after.y)
+			local from, to = ns.ClipLeg(x1, y1, x2, y2, 0, width, 0, height)
+			if from then
+				local alongX, alongY = x2 - x1, y2 - y1
+				local whole = math.max(math.sqrt(alongX ^ 2 + alongY ^ 2), 1)
+				local leg = { x = x1 + alongX * from, y = y1 + alongY * from, length = whole * (to - from) }
+				leg.alongX, leg.alongY = alongX / whole, alongY / whole
+				table.insert(legs, leg)
+				total = total + leg.length
+			end
 		end
 		-- Longer dashes instead of more of them when the map is zoomed in
 		local stretch = math.max(1, total / (DASH + GAP) / MAX_DASHES)
@@ -232,9 +264,11 @@ function ns.CreateRouteView(parent)
 			end
 			sinceArrow = sinceArrow + leg.length / 2
 		end
-		for i, stop in ipairs(stops) do
-			-- Bigger where you gathered more often
-			DrawDot(legs[i].x, legs[i].y, math.min(7 + 1.5 * (stop.visits - 1), 13), r, g, b)
+		for _, stop in ipairs(stops) do
+			local x, y = Pixels(stop.x, stop.y)
+			if IsInside(x, y) then
+				DrawDot(x, y, 7 + 6 * stop.strength, r, g, b) -- Bigger where it is richer
+			end
 		end
 	end
 	return view
