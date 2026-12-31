@@ -60,7 +60,8 @@ function ns.GetGatherTotals(mapID)
 end
 
 -- Where the player often fights in a zone: x and y from 0 to 1, and strength up to 1, which grows
--- with the number of fights and the time in combat.
+-- with the number of fights and the time in combat. size is how wide the color is, as a part
+-- of the width of the zone.
 function ns.GetEnemyAreas(main)
 	local groups, areas, most = {}, {}, FULL_HEAT
 	ns.EachPart(main, function(mapID, Put)
@@ -80,10 +81,12 @@ function ns.GetEnemyAreas(main)
 	end)
 	for _, group in pairs(groups) do
 		if group.count >= MIN_FIGHTS then
+			local strength = group.heat / most
 			table.insert(areas, {
 				x = group.x / group.count,
 				y = group.y / group.count,
-				strength = group.heat / most,
+				strength = strength,
+				size = 0.09 + 0.05 * strength,
 			})
 		end
 	end
@@ -202,7 +205,7 @@ function ns.CreateRouteView(parent)
 				local x, y = Pixels(area.x, area.y)
 				if IsInside(x, y) then
 					local glow = glows.Take()
-					local size = width / place.width * (0.09 + 0.05 * area.strength)
+					local size = width / place.width * area.size
 					glow:ClearAllPoints()
 					glow:SetPoint("CENTER", self, "TOPLEFT", x, -y)
 					glow:SetSize(size, size)

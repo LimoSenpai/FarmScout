@@ -729,7 +729,8 @@ function ns.Refresh()
 	end
 	local session, isRunning = LatestSession()
 	PaintNumbers()
-	window.state:SetText(isRunning and (session.paused and "Paused" or "Session running")
+	window.state:SetText(isRunning and (session.paused == "instance" and "Paused in the instance"
+		or session.paused and "Paused" or "Session running")
 		or session and "Last session" or "")
 	window.pause:SetShown(isRunning)
 	window.pause:SetText(isRunning and session.paused and "Resume" or "Pause")

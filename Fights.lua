@@ -54,6 +54,7 @@ local function EndFight()
 	square.count = square.count + 1
 	square.seconds = square.seconds + (GetTime() - ended.time)
 	square.last = GetServerTime()
+	ns.Changed()
 end
 
 local eventFrame = CreateFrame("Frame")

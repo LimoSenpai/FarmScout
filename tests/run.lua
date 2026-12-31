@@ -174,7 +174,13 @@ end
 local cvars, instance, fighting = { rotateMinimap = "0" }, false, false
 C_CVar = { GetCVar = function(name) return cvars[name] end, SetCVar = function(name, value) cvars[name] = value end }
 local hasData, dataLoads = false, 0
+local farmHudOn, popup, disabled, reloads = false, nil, nil, 0
+StaticPopup_Show = function(name) popup = name end
+ReloadUI = function() reloads = reloads + 1 end
+Item = { CreateFromItemLink = function() return { ContinueOnItemLoad = function(_, f) f() end } end }
 C_AddOns = {
+	IsAddOnLoaded = function(name) return name == "FarmHud" and farmHudOn end,
+	DisableAddOn = function(name) disabled = name end,
 	DoesAddOnExist = function() return hasData end,
 	LoadAddOn = function(name) assert(name == "GatherMate2_Data"); dataLoads = dataLoads + 1; return true end,
 }
@@ -325,6 +331,16 @@ Fire("PLAYER_LOGOUT"); ns = Load(true); now = now + 50
 Same(ns.GetSession().seconds, 10, "paused over a relog")
 slash("pause"); now = now + 5; Same(ns.GetSession().seconds, 15, "goes on")
 
+-- Instances: paused inside, unless the player lets it go on. What they paused stays paused
+local function Travel(inside) instance = inside; Fire("PLAYER_ENTERING_WORLD") end
+Travel(true); now = now + 50; Same(ns.GetSession().paused, "instance", "paused in an instance"); Same(ns.GetSession().seconds, 15, "no time inside")
+Fire("PLAYER_LOGOUT"); ns = Load(true); Travel(true); Same(ns.GetSession().paused, "instance", "still paused after a reload")
+Travel(false); now = now + 5; Same(ns.GetSession().paused, nil, "goes on outside"); Same(ns.GetSession().seconds, 20, "time outside")
+Travel(true); slash("pause"); now = now + 5; Travel(true); Same(ns.GetSession().seconds, 25, "resumed inside"); Travel(false); Same(ns.IsCounting(), true, "and outside")
+slash("pause"); Travel(true); Travel(false); Same(ns.GetSession().paused, true, "paused by hand"); slash("pause")
+Travel(true); ns.SetSetting("pauseInInstance", false); Same(ns.IsCounting(), true, "option off"); Travel(false)
+Travel(true); Same(ns.IsCounting(), true, "not paused with the option off"); Travel(false); ns.SetSetting("pauseInInstance", true)
+
 -- Areas: time in them, a new visit after a while, and gold per hour once it says something
 local function Farm(seconds) for _ = 1, seconds / 5 do now = now + 5; tickers[1]() end end
 vendor[10] = 50
@@ -338,6 +354,21 @@ position = { 0.95, 0.95 }; Farm(700); position = { 0.52, 0.38 }; Farm(200)
 Same(Area().visits, 2, "visits"); Same(Area().seconds, 300, "time over two visits")
 Same(Area().goldPerHour, 2400, "area rate"); Same(ns.GetBestAreas()[1].x, 52, "best first")
 Same(ns.GetSession().mapID, 7, "zone")
+-- Gear counts at what the looted version is worth, and older finds without that at the usual price
+do
+	local getInfo = C_Item.GetItemInfo
+	C_Item.GetItemInfo = function(link)
+		if tostring(link):find("item:20:rare", 1, true) then return "n", link, 1, 1, 1, "", "", 1, "", 1, 9000 end
+		return getInfo(link)
+	end
+	local before = Area().value
+	Fire("CHAT_MSG_LOOT", "Ihr erhaltet Beute: " .. Link(20, "rare") .. ".")
+	Same(Area().value - before, 9000, "value of the looted version")
+	ns.GetSpots(7)["52:38"].items[20] = 2; Same(Area().value - before, 9700, "an older find")
+	MarketKeeper = { GetPrice = function(id) return id == 20 and 50 or nil end }; Same(Area().value - before, 100, "market price first"); MarketKeeper = nil
+	ns.GetSpots(7)["52:38"].items[20], ns.GetSpots(7)["52:38"].gear = nil, nil
+	C_Item.GetItemInfo = getInfo
+end
 
 -- Knowledge items, known by number or by their tooltip, and fights
 position = nil
@@ -435,6 +466,18 @@ Same(tab.width > width * 2, true, "larger map"); ns.Open("spots"); Same(window.p
 tab.large.scripts.OnClick(); Same(tab.width, width, "shrunk")
 for i, stop in ipairs(route.stops) do local after = route.stops[i % 4 + 1]; if stop.y < 0.5 and after.y < 0.5 then Same(after.x > stop.x, true, "clockwise") end end
 ns.tabs.route.back.scripts.OnClick(); Same(Shown(lines), 0, "no route, no lines")
+-- Follows the player to another zone, unless a zone was picked with the arrows
+do
+	local getMap, here = C_Map.GetBestMapForUnit, 8
+	C_Map.GetBestMapForUnit = function() return here end
+	local function Wait() for _, frame in ipairs(frames) do if frame.parent and frame.parent.parent == tab.mapPane and frame.scripts.OnUpdate then frame.scripts.OnUpdate(frame, 1) end end end
+	Wait(); Same(tab.title.text, "Map 7", "a picked zone stays")
+	ns.Open("spots"); ns.Open("route"); Same(tab.title.text, "Map 7", "also over another tab")
+	window:Hide(); tab.pane.scripts.OnHide(tab.pane); ns.Open("route"); Same(tab.title.text, "Map 8", "the player's zone when opened again")
+	here = 7; Wait(); Same(tab.title.text, "Map 7", "follows the player")
+	here = 99; Wait(); Same(tab.title.text, "Map 7", "stays where the new zone has nothing")
+	C_Map.GetBestMapForUnit = getMap
+end
 window:Hide()
 
 local canvas, mapID = New(), 8
@@ -491,7 +534,7 @@ local function Page()
 	for i, group in ipairs(LimoUIPages.FarmScout.groups) do counts[i] = #group.options end
 	return table.concat(counts, " ")
 end
-Same(Page(), "2 2 5 6 1", "options in LimoUI")
+Same(Page(), "2 3 6 6 1", "options in LimoUI")
 local points = button.points
 button:SetParent(UIParent); ns.SetSetting("minimapButton", true)
 Same(button.points, points, "left alone while the HUD has the minimap")
@@ -505,14 +548,14 @@ Same(ns.Money(1234567), "123 |cffffd35ag|r", "gold"); Same(ns.Money(1234), "12 |
 -- and again from the options
 local function News() return named.LimoUI_ReleaseNotes end
 Same(News(), nil, "no window without notes"); Same(FarmScoutDB.seenVersion, nil, "nothing seen without notes")
-Same(Page(), "2 2 5 6 1", "no button without notes")
+Same(Page(), "2 3 6 6 1", "no button without notes")
 FarmScoutDB.seenVersion = "v0.3.0"; ns = Load(); Same(News(), nil, "no window after an update without notes")
 notes = 'local RELEASES = { { version = "v9.0.0", { group = "new", id = "a", icon = "a" }, { group = "fixed", id = "b", icon = "b" } } }'
 FarmScoutDB = nil; ns = Load()
 Same(FarmScoutDB.seenVersion, "v9.0.0", "someone new has seen it"); Same(News(), nil, "no news for someone new")
 FarmScoutDB.seenVersion = "v0.3.0"; ns = Load()
 Same(News():IsShown(), true, "news after an update"); Same(#News().rows, 2, "all changes listed")
-Same(Page(), "2 2 5 6 1", "LimoUI has its own button for the notes")
+Same(Page(), "2 3 6 6 1", "LimoUI has its own button for the notes")
 ns.ToggleOptions(); local hasButton
 for _, frame in ipairs(frames) do hasButton = hasButton or frame.text == "Release notes" end
 Same(hasButton, true, "button for the notes in the own options"); ns.ToggleOptions()
@@ -738,6 +781,21 @@ Same(#lines, drawn, "lines are used again")
 position = { 0.32, 0.3 }; hud.scripts.OnUpdate(hud, 0.1)
 fighting = true; slash("hud"); Same(ns.IsHudShown(), true, "waits in a fight")
 fighting = false; Fire("PLAYER_REGEN_ENABLED"); CheckReturned("closed after the fight")
+ns.SetSetting("hudMapSize", 55); slash("hud"); slash("hud"); ns.SetSetting("hudMapSize", 65)
+slash("hud"); ns.SetSetting("hudMapSize", 45); slash("hud"); ns.SetSetting("hudMapSize", 65); slash("hud")
+do
+	local size; local change = ns.ChangeMap
+	ns.ChangeMap = function(s, ...) size = s; change(s, ...) end
+	ns.SetSetting("hudMapSize", 45); Same(size, math.floor(UIParent:GetHeight() * 0.45), "a size from before the HUD was closed")
+	ns.ChangeMap = change; slash("hud")
+end
+-- Enemy areas on the HUD
+slash("hud"); position = { 0.6, 0.7 }; hud.scripts.OnUpdate(hud, 0.1)
+local function Glows() local n = 0; for _, t in ipairs(textures) do if t.parent == hud.enemies and t:IsShown() then n = n + 1 end end return n end
+Same(Glows(), 0, "no enemies yet"); for _ = 1, 2 do now = now + 60; Fire("PLAYER_REGEN_DISABLED"); now = now + 5; Fire("PLAYER_REGEN_ENABLED") end
+now = now + 20; hud.scripts.OnUpdate(hud, 0.1); Same(Glows(), 1, "enemy area on the HUD")
+ns.SetSetting("hudEnemies", false); hud.scripts.OnUpdate(hud, 0.1); Same(Glows(), 0, "enemy areas off"); ns.SetSetting("hudEnemies", true)
+slash("hud"); position = { 0.32, 0.3 }
 slash("hud"); instance = true; Fire("PLAYER_ENTERING_WORLD"); CheckReturned("closed in an instance")
 slash("hud"); CheckReturned("not opened in an instance"); instance = false
 slash("hud"); Fire("PLAYER_LOGOUT"); Same(cvars.rotateMinimap, "0", "logout"); slash("hud"); CheckReturned("closed")
@@ -818,4 +876,10 @@ slash("share"); Same(#share.code.box.text <= 120000, true, "not longer than the 
 local parts = 0
 repeat share.sent.scripts.OnClick(); parts = parts + 1; slash("share") until not share.sent:IsShown()
 Same(parts > 1, true, "in parts"); Same(FarmScoutDB.sharedUntil, 1600, "all parts")
+
+-- FarmHud: asks once
+Load(); Same(popup, nil, "no FarmHud"); farmHudOn = true
+Load(); Same(popup, "FARMSCOUT_FARMHUD", "asks"); StaticPopupDialogs[popup].OnCancel(); popup = nil
+Load(); Same(popup, nil, "only once"); FarmScoutDB.askedFarmHud = nil
+Load(); StaticPopupDialogs[popup].OnAccept(); Same(disabled, "FarmHud", "turned off"); Same(reloads, 1, "reload")
 realPrint("All tests passed")

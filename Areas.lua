@@ -94,6 +94,16 @@ local function AddSquares(area, column, row)
 	end
 end
 
+-- What was looted of an item in an area. gear: what a vendor pays for the weapons or armor
+-- looted there, see ns.AddGearValue.
+local function ValueOf(itemID, count, gear)
+	local price, source = ns.GetPrice(itemID, itemID)
+	if gear and source ~= "market" then
+		return gear.copper + math.max(count - gear.count, 0) * (price or 0)
+	end
+	return (price or 0) * count
+end
+
 -- All areas with loot, best first. goldPerHour is nil while too little time was spent
 -- there; those come last. x and y are the middle of where the loot was, in percent.
 function ns.GetBestAreas()
@@ -106,7 +116,7 @@ function ns.GetBestAreas()
 			local key = column .. ":" .. row
 			local area = onMap[key]
 			if not area then
-				area = { key = mapID .. "/" .. key, mapID = mapID, x = 0, y = 0, weight = 0, counts = {}, last = 0 }
+				area = { key = mapID .. "/" .. key, mapID = mapID, x = 0, y = 0, weight = 0, counts = {}, gear = {}, last = 0 }
 				onMap[key] = area
 				AddSquares(area, column, row)
 				table.insert(found, area)
@@ -118,6 +128,11 @@ function ns.GetBestAreas()
 			for itemID, count in pairs(spot.items) do
 				area.counts[itemID] = (area.counts[itemID] or 0) + count
 			end
+			for itemID, gear in pairs(spot.gear or {}) do
+				local sum = area.gear[itemID] or { count = 0, copper = 0 }
+				area.gear[itemID] = sum
+				sum.count, sum.copper = sum.count + gear.count, sum.copper + gear.copper
+			end
 		end
 	end
 
@@ -127,7 +142,7 @@ function ns.GetBestAreas()
 		area.value = area.money
 		area.items = {}
 		for itemID, count in pairs(area.counts) do
-			local value = (ns.GetPrice(itemID, itemID) or 0) * count
+			local value = ValueOf(itemID, count, area.gear[itemID])
 			area.value = area.value + value
 			table.insert(area.items, { id = itemID, count = count, value = value })
 		end
