@@ -19,7 +19,7 @@ For the best spots, each map is divided into areas of 20% of its width and heigh
 
 The Route tab and the world map color the areas where you fight during a session. They go from yellow over orange to red, the more fights you have there and the longer you are in combat. A fight that starts at the moment you gather doesn't count, as herbs and ore can spawn enemies.
 
-The route goes through up to 20 areas where herbs and ore were worth most for the time you spent there, because a picked node often seems to come back at another spot nearby. An area is about 200 yards wide. Chests don't count.
+The route goes through up to 20 areas where herbs and ore were worth most for the time you spent there, because a picked node often seems to come back at another spot nearby. An area is about 200 yards wide, and two of them are at least 250 yards apart. Smaller maps in a zone, such as Silvermoon City in Eversong Woods, are part of the zone's route. Chests don't count.
 
 If you have the addon GatherMate2_Data, which needs GatherMate2, the route also counts its herb and ore locations. Then there is a route in zones where you never farmed too. The longer you farm in an area, the more your own finds count there. FarmScout only reads that data and saves none of it, and there is a switch for it in the options.
 
@@ -33,7 +33,7 @@ The map HUD is the game's own minimap, moved around your character while the HUD
 
 Close it with the X on the strip with the numbers. Click that strip to open the window, or drag it somewhere else.
 
-The white line is your trail while the HUD is open. The thin rings are at 50, 100 and 200 yards. The colored ring is about where herbs and ore show up; that distance differs per zone. In the options you can turn each ring on or off and change its distance, and also set the size of the icons and how clearly the terrain shows.
+The white line is your trail while the HUD is open. The two thin rings are at 50 and 100 yards. The colored ring is about where herbs and ore show up; that distance differs per zone, so you can set it in steps of 5 yards. In the options you can turn each ring on or off and change its distance, and also set the size of the icons and how clearly the terrain shows.
 
 The dashed route, with arrows for the direction, goes through your richest areas, once there are three on a map. The HUD doesn't open in instances, and it closes when you enter one. It can't be open together with FarmHud.
 

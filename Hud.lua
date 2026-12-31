@@ -9,7 +9,7 @@ local _, ns = ...
 local CORNER, CORNER_WIDTH = 34, 3
 local STRIP_WIDTH, STRIP_HEIGHT = 480, 62
 local GRAY = 0.64
-local RINGS = { "hudRing1", "hudRing2", "hudRing3" } -- Their settings
+local RINGS = { "hudRing1", "hudRing2" } -- Their settings
 local RING_PARTS = 72 -- A ring is drawn with straight lines
 local ROUTE_PAUSE = 10 -- In seconds. Working out the route takes too long to do after every loot
 local TRAIL_STEP = 8 -- In yards
@@ -195,7 +195,9 @@ local function DrawMap()
 	DrawRings(pixelsPerYard)
 	local mapID, x, y = ns.GetPosition()
 	if x then
-		UpdateRoute(mapID)
+		local main, place = ns.GetMainMap(mapID)
+		UpdateRoute(main)
+		local routeX, routeY = place.left + x * place.width, place.top + y * place.height
 		local trailX, trailY = FollowTrail(mapID, x, y)
 		local facing = ns.GetSetting("hudRotate") and GetPlayerFacing() or 0
 		if pixelsPerYard and not IsSecret(facing) then
@@ -203,8 +205,8 @@ local function DrawMap()
 				ns.EachStep(trail, trailX, trailY, facing, pixelsPerYard, half, DrawStep)
 			end
 			if route then
-				ns.EachDash(route, x * mapWidth, y * mapHeight, facing, pixelsPerYard, half, DrawDash)
-				ns.EachArrow(route, x * mapWidth, y * mapHeight, facing, pixelsPerYard, half, DrawArrow)
+				ns.EachDash(route, routeX * mapWidth, routeY * mapHeight, facing, pixelsPerYard, half, DrawDash)
+				ns.EachArrow(route, routeX * mapWidth, routeY * mapHeight, facing, pixelsPerYard, half, DrawArrow)
 			end
 		end
 	else

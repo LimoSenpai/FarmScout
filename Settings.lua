@@ -106,9 +106,9 @@ ns.settings = {
 		key = "hudNodeRange",
 		group = "rings",
 		default = 155,
-		choices = { 90, 115, 155 },
+		choices = { 90, 115, 155, 160, 165, 170, 175, 180, 185, 190, 195, 200 },
 		label = "Herb and ore ring: yards",
-		explanation = "Herbs and ore show up at about 155 yards in newer zones, 115 on the Dragon Isles and 90 in older ones.",
+		explanation = "Estimates: a little over 155 yards in newer zones, 115 on the Dragon Isles and 90 in older ones. Set it to where herbs and ore show up for you.",
 	},
 	{
 		key = "hudRing1",
@@ -138,21 +138,6 @@ ns.settings = {
 		default = 100,
 		choices = RING_RANGES,
 		label = "Second ring: yards",
-		explanation = "How far the ring is from you. The map shows a little over 200 yards.",
-	},
-	{
-		key = "hudRing3",
-		group = "rings",
-		default = true,
-		label = "Third ring",
-		explanation = "A thin white ring around you.",
-	},
-	{
-		key = "hudRing3Range",
-		group = "rings",
-		default = 200,
-		choices = RING_RANGES,
-		label = "Third ring: yards",
 		explanation = "How far the ring is from you. The map shows a little over 200 yards.",
 	},
 	{
@@ -221,9 +206,10 @@ end
 -- Until 1.0.0 one switch was for all thin rings, and a range of 0 hid the colored one.
 local function TakeOverRings(settings)
 	if settings.hudRings == false then
-		settings.hudRing1, settings.hudRing2, settings.hudRing3 = false, false, false
+		settings.hudRing1, settings.hudRing2 = false, false
 	end
 	settings.hudRings = nil
+	settings.hudRing3, settings.hudRing3Range = nil, nil -- Until 1.0.1 there was a third one
 	if settings.hudNodeRange == 0 then
 		settings.hudNodeRing, settings.hudNodeRange = false, nil
 	end

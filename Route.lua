@@ -7,6 +7,7 @@ local _, ns = ...
 -- through areas and not to single spots. Nodes show on the minimap from about 90 yards or
 -- more, so from the middle of an area you see nearly all of it.
 local AREA_RADIUS = 100 -- In yards
+local MIN_GAP = 250 -- Between two stops, in yards. Of areas closer together only the richest is a stop
 local MAX_STOPS = 20
 local MIN_STOPS = 3 -- Fewer don't make a round
 local MIN_SHARE = 0.25 -- Areas worth less than this part of the middle one are left out
@@ -32,12 +33,12 @@ function ns.GetGatherKind(itemID)
 	end
 end
 
--- Where herbs or ore were gathered on a map: x and y in yards from its top left corner,
+-- Where herbs or ore were gathered in a zone: x and y in yards from its top left corner,
 -- the number of visits and the value of the herbs and ore. Also the places that are known
 -- from elsewhere, with known = 1. wanted is "herb", "ore" or "both".
 function ns.GetGatherPlaces(mapID, width, height, wanted)
 	local places = {}
-	for _, spot in pairs(ns.GetSpots(mapID)) do
+	ns.EachSpot(mapID, function(spot, x, y)
 		if (spot.kinds.node or 0) > 0 then
 			local value = 0
 			for itemID, count in pairs(spot.items) do
@@ -53,21 +54,20 @@ function ns.GetGatherPlaces(mapID, width, height, wanted)
 			end
 			if value > 0 then
 				table.insert(places, {
-					-- A spot is a square of 1%, so its middle is half a percent further.
-					x = (spot.x + 0.5) / 100 * width,
-					y = (spot.y + 0.5) / 100 * height,
+					x = x * width,
+					y = y * height,
 					visits = spot.kinds.node,
 					value = value,
 					known = 0,
 				})
 			end
 		end
-	end
+	end)
 	for _, list in ipairs(ns.GetKnownPlaces(mapID, wanted)) do
 		for _, place in ipairs(list) do
 			table.insert(places, {
-				x = place.x / 100 * width,
-				y = place.y / 100 * height,
+				x = place.x * width,
+				y = place.y * height,
 				visits = 0,
 				value = 0,
 				known = 1,
@@ -148,6 +148,29 @@ local function GroupPlaces(places)
 	return areas
 end
 
+-- Leaves out every area too close to a richer one, which gets its visits. Richest first.
+local function JoinNear(areas)
+	local kept = {}
+	for _, area in ipairs(areas) do
+		local near
+		for _, other in ipairs(kept) do
+			if (area.x - other.x) ^ 2 + (area.y - other.y) ^ 2 < MIN_GAP ^ 2 then
+				near = other
+				break
+			end
+		end
+		if near then
+			near.visits, near.known = near.visits + area.visits, near.known + area.known
+		else
+			table.insert(kept, area)
+			if #kept == MAX_STOPS then
+				break
+			end
+		end
+	end
+	return kept
+end
+
 -- The richest areas. What counts is the value for the time spent there, not the value
 -- alone, or the route would only repeat where the player goes most.
 local function PickStops(places, getSeconds, mapSeconds)
@@ -166,9 +189,7 @@ local function PickStops(places, getSeconds, mapSeconds)
 		area.score = (area.value + promised) / (getSeconds(area.x, area.y) + EXTRA_SECONDS)
 	end
 	table.sort(areas, Richer)
-	while #areas > MAX_STOPS do
-		table.remove(areas)
-	end
+	areas = JoinNear(areas)
 	local middle = areas[math.ceil(#areas / 2)]
 	while #areas > MIN_STOPS and areas[#areas].score < middle.score * MIN_SHARE do
 		table.remove(areas)
@@ -305,30 +326,35 @@ function ns.BuildRoute(places, getSeconds, mapSeconds)
 	return Order(stops)
 end
 
--- The same for what is saved of a map, and what the player wants to gather.
+-- The same for what is saved of a zone, and what the player wants to gather.
 function ns.BuildMapRoute(mapID, width, height)
+	local seconds, all = ns.GetZoneSeconds(mapID)
 	return ns.BuildRoute(ns.GetGatherPlaces(mapID, width, height, ns.GetSetting("routeKind")), function(x, y)
-		return ns.GetAreaSeconds(mapID, x / width, y / height)
-	end, ns.GetMapSeconds(mapID))
+		return seconds[ns.AreaKey(x / width, y / height)] or 0
+	end, all)
 end
 
--- The part of a leg inside the square from -half to half, as two fractions of its length.
-local function Clip(x1, y1, x2, y2, half)
+-- The part of a leg inside a rectangle, as two fractions of its length.
+function ns.ClipLeg(x1, y1, x2, y2, left, right, low, high)
 	local from, to = 0, 1
-	local function Cut(start, change)
+	local function Cut(start, change, least, most)
 		if change == 0 then
-			return start >= -half and start <= half
+			return start >= least and start <= most
 		end
-		local a, b = (-half - start) / change, (half - start) / change
+		local a, b = (least - start) / change, (most - start) / change
 		if a > b then
 			a, b = b, a
 		end
 		from, to = math.max(from, a), math.min(to, b)
 		return from < to
 	end
-	if Cut(x1, x2 - x1) and Cut(y1, y2 - y1) then
+	if Cut(x1, x2 - x1, left, right) and Cut(y1, y2 - y1, low, high) then
 		return from, to
 	end
+end
+
+local function Clip(x1, y1, x2, y2, half)
+	return ns.ClipLeg(x1, y1, x2, y2, -half, half, -half, half)
 end
 
 -- Turns places in yards into pixels from the center, where the player is.

@@ -140,7 +140,7 @@ local function Draw(mapID, canvas, scale)
 	button:SetShown(isOn)
 	local showRoute = ns.GetSetting("worldMapRoute")
 	local hasSomething = isOn and mapID ~= nil
-		and (next(ns.GetSpots(mapID)) ~= nil or showRoute and ns.GetRoute(mapID) ~= nil)
+		and (ns.HasSpots(ns.GetMainMap(mapID)) or showRoute and ns.GetRoute(mapID) ~= nil)
 	view:SetShown(hasSomething)
 	if hasSomething then
 		-- The game zooms by scaling the map. Undone here, so that lines keep their thickness.

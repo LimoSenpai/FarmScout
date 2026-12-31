@@ -4,7 +4,7 @@ local position, secret, fishing, lootGUID = { 0.4567, 0.1234 }, false, false, "G
 local vendor = { [10] = 50, [20] = 700, [30] = 50 }
 
 format, strmatch, strtrim = string.format, string.match, function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
-SlashCmdList, Enum = {}, { ItemClass = { Weapon = 2, Armor = 4, Tradegoods = 7 } }
+SlashCmdList, Enum = {}, { UIMapType = { Continent = 2, Zone = 3, Dungeon = 4, Micro = 5 }, ItemClass = { Weapon = 2, Armor = 4, Tradegoods = 7 } }
 GetTime = function() return now end
 GetServerTime = function() return 1700000000 + now end
 UnitGUID = function() return "Player-1-A" end
@@ -15,12 +15,23 @@ issecretvalue = function() return secret end
 IsFishingLoot = function() return fishing end
 GetLootSourceInfo = function() return lootGUID, 1 end
 local waypoint, tracked
+-- Smaller maps in map 8: the bigger map, the type, and left, top, width and height there.
+-- 9 is a town, 10 is a place in that town, 11 a dungeon, and 12 is in another world
+local parents = { [1] = { 0, 2 }, [9] = { 8, 3, 0.2, 0.4, 0.2, 0.4 }, [10] = { 9, 5, 0.5, 0.5, 0.5, 0.5 }, [11] = { 8, 4, 0, 0, 1, 1 }, [12] = { 8, 3 } }
 C_Map = {
 	GetBestMapForUnit = function() return 7 end,
 	GetPlayerMapPosition = function()
 		return position and { GetXY = function() return position[1], position[2] end }
 	end,
-	GetMapInfo = function(id) return { name = "Map " .. id } end,
+	GetMapInfo = function(id)
+		local parent = parents[id]
+		return { mapID = id, name = "Map " .. id, mapType = parent and parent[2] or 3, parentMapID = parent and parent[1] or 1 }
+	end,
+	GetMapChildrenInfo = function(id)
+		local list = {}
+		for child, parent in pairs(parents) do if parent[1] == id or parents[parent[1]] and parents[parent[1]][1] == id then list[#list + 1] = { mapID = child } end end
+		return list
+	end,
 	GetUserWaypoint = function() return waypoint end,
 	SetUserWaypoint = function(point) waypoint = point; return true end,
 	ClearUserWaypoint = function() waypoint = nil end,
@@ -170,8 +181,21 @@ C_AddOns = {
 IsInInstance, InCombatLockdown = function() return instance end, function() return fighting end
 CreateVector2D = function(x, y) return { x = x, y = y } end
 -- The world counts north and west, in yards
-C_Map.GetWorldPosFromMapPos = function(_, at)
-	return 1, { GetXY = function() return 5000 - at.y * 800, 3000 - at.x * 1000 end }
+C_Map.GetWorldPosFromMapPos = function(id, at)
+	local x, y = at.x, at.y
+	while parents[id] and id ~= 1 do
+		local _, _, left, top, width, height = unpack(parents[id])
+		if not left then return 2, { GetXY = function() return x, y end } end
+		x, y, id = left + x * width, top + y * height, parents[id][1]
+	end
+	return 1, { GetXY = function() return 5000 - y * 800, 3000 - x * 1000 end }
+end
+C_Map.GetMapPosFromWorldPos = function(world, position, id)
+	if world ~= 1 then return nil end
+	local north, west = position:GetXY()
+	local left, top, width, height = 0, 0, 1, 1
+	if parents[id] then _, _, left, top, width, height = unpack(parents[id]) end
+	return id, { GetXY = function() return ((3000 - west) / 1000 - left) / width, ((5000 - north) / 800 - top) / height end }
 end
 C_Minimap = { GetViewRadius = function() return 233 end }
 GetPlayerFacing = function() return 0 end
@@ -463,7 +487,7 @@ local function Page()
 	for i, group in ipairs(LimoUIPages.FarmScout.groups) do counts[i] = #group.options end
 	return table.concat(counts, " ")
 end
-Same(Page(), "2 2 5 8 1", "options in LimoUI")
+Same(Page(), "2 2 5 6 1", "options in LimoUI")
 local points = button.points
 button:SetParent(UIParent); ns.SetSetting("minimapButton", true)
 Same(button.points, points, "left alone while the HUD has the minimap")
@@ -477,14 +501,14 @@ Same(ns.Money(1234567), "123 |cffffd35ag|r", "gold"); Same(ns.Money(1234), "12 |
 -- and again from the options
 local function News() return named.LimoUI_ReleaseNotes end
 Same(News(), nil, "no window without notes"); Same(FarmScoutDB.seenVersion, nil, "nothing seen without notes")
-Same(Page(), "2 2 5 8 1", "no button without notes")
+Same(Page(), "2 2 5 6 1", "no button without notes")
 FarmScoutDB.seenVersion = "v0.3.0"; ns = Load(); Same(News(), nil, "no window after an update without notes")
 notes = 'local RELEASES = { { version = "v9.0.0", { group = "new", id = "a", icon = "a" }, { group = "fixed", id = "b", icon = "b" } } }'
 FarmScoutDB = nil; ns = Load()
 Same(FarmScoutDB.seenVersion, "v9.0.0", "someone new has seen it"); Same(News(), nil, "no news for someone new")
 FarmScoutDB.seenVersion = "v0.3.0"; ns = Load()
 Same(News():IsShown(), true, "news after an update"); Same(#News().rows, 2, "all changes listed")
-Same(Page(), "2 2 5 8 1", "LimoUI has its own button for the notes")
+Same(Page(), "2 2 5 6 1", "LimoUI has its own button for the notes")
 ns.ToggleOptions(); local hasButton
 for _, frame in ipairs(frames) do hasButton = hasButton or frame.text == "Release notes" end
 Same(hasButton, true, "button for the notes in the own options"); ns.ToggleOptions()
@@ -580,6 +604,38 @@ end
 Same(Strength(Mixed(1000), 60, 100), 1, "own finds win"); Same(Strength(Mixed(0), 1800, 100) < 0.2, true, "nothing found in a long time")
 hasData, GatherMateData2HerbDB, GatherMateData2MineDB = false, nil, nil
 
+-- Smaller maps are part of the zone around them, on every map and with their own places kept
+FarmScoutDB = nil; ns = Load(); vendor[10] = 50
+local function Spot(id, x, y) FarmScoutDB.spots[id] = FarmScoutDB.spots[id] or {}; FarmScoutDB.spots[id][x .. ":" .. y] = { x = x, y = y, visits = 1, kinds = { node = 1 }, items = { [10] = 1 } } end
+Spot(8, 90, 10); Spot(8, 90, 90); Spot(9, 50, 50); Spot(10, 99, 99); Spot(12, 50, 50); Spot(11, 10, 10); ns.Changed()
+local function Near(a, b, what) assert(math.abs(a - b) < 0.0001, what .. ": got " .. a .. ", want " .. b) end
+local main, there = ns.GetMainMap(9); Same(main, 8, "a town is in its zone"); Near(there.left, 0.2, "left"); Near(there.height, 0.4, "height")
+main, there = ns.GetMainMap(10); Same(main, 8, "two steps up"); Near(there.left, 0.3, "left of the inner map"); Near(there.width, 0.1, "its width")
+Same(ns.GetMainMap(8), 8, "a zone"); Same(ns.GetMainMap(11), 11, "a dungeon stays"); Same(ns.GetMainMap(12), 12, "another world stays"); Same(ns.GetMainMap(1), 1, "a continent")
+local joint = ns.GetRoute(8); Same(#joint.stops, 4, "one route"); Same(ns.GetRoute(9), joint, "the same in the town"); Same(ns.GetRoute(11), nil, "not from a dungeon")
+local inTown = false
+for _, stop in ipairs(joint.stops) do inTown = inTown or math.abs(stop.x - 0.301) < 0.0001 and math.abs(stop.y - 0.602) < 0.0001 end
+Same(inTown, true, "in its place"); Same(FarmScoutDB.spots[9]["50:50"].x, 50, "saved as it was")
+FarmScoutDB.areas[8] = { ["2:5"] = { seconds = 100 } }; FarmScoutDB.areas[9] = { ["4:4"] = { seconds = 50 }, ["1:1"] = { seconds = 7 } }
+local bySquare, all = ns.GetZoneSeconds(8); Same(bySquare["2:5"], 150, "time in a square"); Same(bySquare["2:4"], 7, "time in another"); Same(all, 157, "time in the zone")
+position = nil; ns.Open("route"); tab = ns.tabs.route
+local titles = {}
+for _ = 1, 3 do titles[tab.title.text] = true; tab.next.scripts.OnClick(tab.next); ns.Refresh() end
+Same(titles["Map 8"] and titles["Map 11"] and titles["Map 12"], true, "zones in the tab"); Same(titles["Map 9"], nil, "no town in the tab"); ns.Toggle()
+-- On the town's own map, only the part of the route that lies there
+local townView = ns.CreateRouteView(UIParent); local before, dotsBefore = Shown(lines), Shown(textures, "switch-knob")
+townView:Draw(9, 1000, 1000, { route = true, spots = true })
+Same(Shown(lines) > before, true, "route in the town"); Same(Shown(textures, "switch-knob") - dotsBefore, 8, "two stops and two spots, with rims")
+for i = #lines, 1, -1 do
+	local line = lines[i]
+	if line.parent == townView and line.isShown then assert(line.from[#line.from - 1] >= -0.01 and line.from[#line.from - 1] <= 1000.01, "inside the town's map") end
+end
+townView:Draw(99, 1000, 1000, {})
+-- Stops too near each other are one, and the richer one stays where it is
+local close = ns.BuildRoute(Places({ 100, 100, 300 }, { 300, 100, 100 }, { 900, 900 }, { 900, 100 }), NoTime, 0)
+Same(#close, 3, "near stops are one")
+for _, stop in ipairs(close) do if stop.x < 500 then Same(stop.x, 100, "the richer one"); Same(stop.visits, 2, "with both visits") end end
+
 -- The dashes: 100 yards north is up, or to the right while facing west
 local north = { { x = 500, y = 300 }, { x = 500, y = 290 }, { x = 500, y = 295 } }
 local function First(facing, x, y)
@@ -636,7 +692,7 @@ Same(hud.message.text:match("^No session") ~= nil, true, "no session")
 ns.StartSession(); Same(hud.message.text:match("^New area") ~= nil, true, "new area")
 position = { 0.2, 0.2 }; Fire("LOOT_READY"); Fire("CHAT_MSG_LOOT", "You receive loot: " .. Link(10) .. "x3."); Fire("LOOT_CLOSED")
 Same(hud.message.text:match("^%+3 Thing x2%.") ~= nil, true, "latest loot"); Same(hud.icon.isShown, true, "icon")
-for _, place in ipairs({ { 0.3, 0.2 }, { 0.3, 0.3 } }) do
+for _, place in ipairs({ { 0.6, 0.2 }, { 0.6, 0.7 } }) do
 	position = place; now = now + 10
 	Fire("LOOT_READY"); Fire("CHAT_MSG_LOOT", "You receive loot: " .. Link(10) .. "."); Fire("LOOT_CLOSED")
 end
@@ -663,11 +719,11 @@ local function Rings()
 	table.sort(list)
 	return table.concat(list, " ")
 end
-Same(Rings(), "50 100 155 200", "all rings"); local drawn = #lines
-ns.SetSetting("hudRing1", false); Same(Rings(), "100 155 200", "one ring off")
-ns.SetSetting("hudRing2Range", 75); Same(Rings(), "75 155 200", "another distance")
-ns.SetSetting("hudNodeRing", false); Same(Rings(), "75 200", "colored ring off")
-ns.SetSetting("hudNodeRing", true); ns.SetSetting("hudRing1", true); Same(Rings(), "50 75 155 200", "on again")
+Same(Rings(), "50 100 155", "all rings"); local drawn = #lines
+ns.SetSetting("hudRing1", false); Same(Rings(), "100 155", "one ring off")
+ns.SetSetting("hudRing2Range", 75); Same(Rings(), "75 155", "another distance")
+ns.SetSetting("hudNodeRing", false); Same(Rings(), "75", "colored ring off")
+ns.SetSetting("hudNodeRing", true); ns.SetSetting("hudRing1", true); Same(Rings(), "50 75 155", "on again")
 Same(#lines, drawn, "lines are used again")
 position = { 0.32, 0.3 }; hud.scripts.OnUpdate(hud, 0.1)
 fighting = true; slash("hud"); Same(ns.IsHudShown(), true, "waits in a fight")
@@ -695,8 +751,8 @@ slash("hud"); Same(holder.size[1], 140, "holder shrinks"); Same(Minimap.anchors[
 
 -- The ring settings of 1.0.0 are taken over
 FarmScoutDB.settings = { hudRings = false, hudNodeRange = 0 }; ns = Load()
-Same(ns.GetSetting("hudRing3"), false, "thin rings stay off"); Same(ns.GetSetting("hudNodeRing"), false, "colored ring stays off")
+Same(ns.GetSetting("hudRing2"), false, "thin rings stay off"); Same(ns.GetSetting("hudNodeRing"), false, "colored ring stays off")
 Same(ns.GetSetting("hudNodeRange"), 155, "range has a value again")
-ns.SetSetting("hudRing3", true); ns.SetSetting("hudNodeRange", 90); ns = Load()
-Same(ns.GetSetting("hudRing3"), true, "taken over once"); Same(ns.GetSetting("hudNodeRange"), 90, "range is kept")
+ns.SetSetting("hudRing2", true); ns.SetSetting("hudNodeRange", 90); FarmScoutDB.settings.hudRing3, FarmScoutDB.settings.hudRing3Range = true, 200; ns = Load()
+Same(ns.GetSetting("hudRing2"), true, "taken over once"); Same(ns.GetSetting("hudRing3"), nil, "the third ring is gone"); Same(ns.GetSetting("hudNodeRange"), 90, "range is kept")
 realPrint("All tests passed")

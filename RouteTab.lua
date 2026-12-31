@@ -20,16 +20,21 @@ local function MapName(mapID)
 	return info and info.name or "Unknown zone"
 end
 
--- All maps with spots and the one the player is on if it has a route, by name, and the one to start with: where the player is, or else
+-- All zones with spots and the one the player is on if it has a route, by name, and the one to start with: where the player is, or else
 -- the one with the most spots.
 local function GetMaps()
 	local maps, best, most = {}, nil, 0
 	local here = ns.GetPosition()
+	here = here and ns.GetMainMap(here)
+	local counts = {}
 	for mapID, spots in pairs(ns.db.spots) do
-		local count = 0
+		local main = ns.GetMainMap(mapID)
+		counts[main] = counts[main] or 0
 		for _ in pairs(spots) do
-			count = count + 1
+			counts[main] = counts[main] + 1
 		end
+	end
+	for mapID, count in pairs(counts) do
 		if count > 0 then
 			table.insert(maps, mapID)
 			if mapID == here then
