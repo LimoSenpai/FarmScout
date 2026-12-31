@@ -26,7 +26,13 @@ p, li { color: var(--soft); }
 button, input, textarea { font: inherit; }
 
 .page { max-width: 1040px; min-height: 100vh; margin: 0 auto; padding: 20px 20px 28px; display: flex; flex-direction: column; gap: 28px; }
-.brand { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 700; color: var(--text); text-decoration: none; align-self: flex-start; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; }
+nav { display: flex; flex-wrap: wrap; gap: 10px; }
+nav a { display: flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: 10px; font-size: 16px; font-weight: 600; color: var(--text); text-decoration: none; }
+nav a:hover { border-color: var(--quiet); background: #1f2826; color: var(--text); }
+nav .get { border-color: var(--green); background: #24302c; color: var(--green); }
+nav .get:hover { border-color: var(--green); background: var(--green); color: #131a12; }
+.brand { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 700; color: var(--text); text-decoration: none; }
 .brand:hover { color: var(--text); }
 main { flex: 1; }
 main > section, .stack { display: flex; flex-direction: column; gap: 28px; }
