@@ -105,10 +105,10 @@ ns.settings = {
 	{
 		key = "hudNodeRange",
 		group = "rings",
-		default = 155,
+		default = 165,
 		choices = { 90, 115, 155, 160, 165, 170, 175, 180, 185, 190, 195, 200 },
 		label = "Herb and ore ring: yards",
-		explanation = "Estimates: a little over 155 yards in newer zones, 115 on the Dragon Isles and 90 in older ones. Set it to where herbs and ore show up for you.",
+		explanation = "Estimates: 155 to 170 yards in newer zones, 115 on the Dragon Isles and 90 in older ones. Set it to where herbs and ore show up for you.",
 	},
 	{
 		key = "hudRing1",

@@ -723,11 +723,11 @@ local function Rings()
 	table.sort(list)
 	return table.concat(list, " ")
 end
-Same(Rings(), "50 100 155", "all rings"); local drawn = #lines
-ns.SetSetting("hudRing1", false); Same(Rings(), "100 155", "one ring off")
-ns.SetSetting("hudRing2Range", 75); Same(Rings(), "75 155", "another distance")
+Same(Rings(), "50 100 165", "all rings"); local drawn = #lines
+ns.SetSetting("hudRing1", false); Same(Rings(), "100 165", "one ring off")
+ns.SetSetting("hudRing2Range", 75); Same(Rings(), "75 165", "another distance")
 ns.SetSetting("hudNodeRing", false); Same(Rings(), "75", "colored ring off")
-ns.SetSetting("hudNodeRing", true); ns.SetSetting("hudRing1", true); Same(Rings(), "50 75 155", "on again")
+ns.SetSetting("hudNodeRing", true); ns.SetSetting("hudRing1", true); Same(Rings(), "50 75 165", "on again")
 Same(#lines, drawn, "lines are used again")
 position = { 0.32, 0.3 }; hud.scripts.OnUpdate(hud, 0.1)
 fighting = true; slash("hud"); Same(ns.IsHudShown(), true, "waits in a fight")
@@ -756,7 +756,7 @@ slash("hud"); Same(holder.size[1], 140, "holder shrinks"); Same(Minimap.anchors[
 -- The ring settings of 1.0.0 are taken over
 FarmScoutDB.settings = { hudRings = false, hudNodeRange = 0 }; ns = Load()
 Same(ns.GetSetting("hudRing2"), false, "thin rings stay off"); Same(ns.GetSetting("hudNodeRing"), false, "colored ring stays off")
-Same(ns.GetSetting("hudNodeRange"), 155, "range has a value again")
+Same(ns.GetSetting("hudNodeRange"), 165, "range has a value again")
 ns.SetSetting("hudRing2", true); ns.SetSetting("hudNodeRange", 90); FarmScoutDB.settings.hudRing3, FarmScoutDB.settings.hudRing3Range = true, 200; ns = Load()
 Same(ns.GetSetting("hudRing2"), true, "taken over once"); Same(ns.GetSetting("hudRing3"), nil, "the third ring is gone"); Same(ns.GetSetting("hudNodeRange"), 90, "range is kept")
 realPrint("All tests passed")
