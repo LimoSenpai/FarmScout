@@ -32,10 +32,22 @@ local function IsMaterial(itemID)
 	return class == Enum.ItemClass.Tradegoods and OTHER_KINDS[subclass] == true
 end
 
+-- What has "Crafting Reagent" in its tooltip
+local function IsReagent(itemID)
+	local name = C_Item.GetItemInfo(itemID)
+	if name then
+		return select(17, C_Item.GetItemInfo(itemID)) == true
+	end
+	-- Not loaded yet, but its class is always known
+	return select(6, C_Item.GetItemInfoInstant(itemID)) == Enum.ItemClass.Tradegoods
+end
+
 local function IsWanted(itemID)
 	local wanted, kind = ns.GetSetting("warbankKind"), ns.GetGatherKind(itemID)
 	if wanted == "all" then
 		return IsMaterial(itemID)
+	elseif wanted == "reagents" then
+		return kind ~= nil or IsReagent(itemID)
 	end
 	return kind ~= nil and (wanted == "both" or wanted == kind)
 end
@@ -48,7 +60,7 @@ local function Looted()
 end
 
 function ns.AddLooted(itemID, count)
-	if itemID and IsMaterial(itemID) then
+	if itemID and (IsMaterial(itemID) or IsReagent(itemID)) then
 		local looted = Looted()
 		looted[itemID] = (looted[itemID] or 0) + count
 	end
@@ -241,7 +253,7 @@ end
 -- profession are left alone.
 local function FindInBags(itemID, isOnlyEmpty)
 	local size = C_Item.GetItemMaxStackSizeByID(itemID) or 1
-	local isReagent = select(17, C_Item.GetItemInfo(itemID))
+	local isReagent = IsReagent(itemID)
 	local emptyBag, emptySlot
 	for i = 0, LAST_BAG do
 		local bag = (i + REAGENT_BAG) % (LAST_BAG + 1)

@@ -170,10 +170,10 @@ ns.settings = {
 		key = "warbankKind",
 		group = "warbank",
 		default = "both",
-		choices = { "both", "herb", "ore", "all" },
-		names = { both = "Herbs and ore", herb = "Herbs", ore = "Ore", all = "Materials" },
+		choices = { "both", "herb", "ore", "all", "reagents" },
+		names = { both = "Herbs and ore", herb = "Herbs", ore = "Ore", all = "Materials", reagents = "All reagents" },
 		label = "What to store",
-		explanation = "Materials are herbs and ore, and also cloth, leather, meat, fish and elements.",
+		explanation = "Materials are herbs and ore, and also cloth, leather, meat, fish and elements. All reagents is everything that the game calls a crafting reagent, such as motes, also crafted ones.",
 	},
 	{
 		key = "warbankSource",

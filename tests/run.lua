@@ -675,7 +675,11 @@ Same(Bank({ { 10, 10 }, { 30, 5 } }, { { 10, 80 } }), "10x40 - - 10x50 - - 30x5 
 reagentSlots = 1; local plain = C_Item.GetItemInfo
 C_Item.GetItemInfo = function() return "n", nil, 1, 1, 1, "", "", 1, "", 1, 1, 1, 1, 1, 1, nil, true end
 ns.SetSetting("warbankStore", false); Same(Bank({}, { { 10, 90 } }), "- - - 10x50 - - - - -", "a reagent"); Same(Slot(5, 1)[2], 40, "into the reagent bag")
-C_Item.GetItemInfo = plain; reagentSlots = 0
+ns.SetSetting("warbankStore", true); ns.SetSetting("warbankSource", "bags"); ns.SetSetting("warbankKind", "all"); reagentSlots = 0; alchemy[10] = nil
+Same(Bank({ { 40, 5 } }), "40x5 - - - - - - - -", "a reagent of another kind isn't a material")
+ns.SetSetting("warbankKind", "reagents"); Same(Bank({ { 40, 5 } }), "- - - - - - 40x5 - -", "all reagents")
+C_Item.GetItemInfo = function() return "n" end; Same(Bank({ { 40, 5 } }), "40x5 - - - - - - - -", "not a reagent")
+C_Item.GetItemInfo = plain
 
 -- The bank shows what arrives later than the bags do
 ns.SetSetting("warbankStore", true); ns.SetSetting("warbankSource", "bags"); ns.SetSetting("warbankKeep", 20); ns.SetSetting("warbankKind", "both")

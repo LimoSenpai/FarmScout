@@ -39,7 +39,7 @@ It holds where you gathered, which herb or ore, and how often. It doesn't hold y
 
 FarmScout can put what you gathered into the warband bank when you open a bank. This is off until you turn on "Store gathered items" in the options. There you also choose:
 
-- what to store: herbs and ore, only one of them, or all materials (also cloth, leather, meat, fish and elements).
+- what to store: herbs and ore, only one of them, materials (also cloth, leather, meat, fish and elements), or everything that the game calls a crafting reagent, such as motes.
 - how much of it: only what this character looted since it was last stored, or everything of that kind in the bags.
 - how many of each item always stay in your bags.
 - whether a chat line lists what was stored or taken out.
