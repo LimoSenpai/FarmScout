@@ -9,6 +9,7 @@ Open the window with the minimap button or `/farmscout`. It has four tabs: this 
 - `/farmscout stop` stops and saves it.
 - `/farmscout hud` opens and closes the map HUD. You can also set a key for it in the game's key bindings, under AddOns.
 - `/farmscout route` shows your route on the zone's map. It is on the world map too: the FarmScout button beside the map has a menu for what you see there.
+- `/farmscout share` opens the window for sharing your spots.
 - `/farmscout options` opens the options.
 
 A session goes on after a relog or `/reload`. Only time in the game counts.
@@ -25,7 +26,13 @@ If you have the addon GatherMate2_Data, which needs GatherMate2, the route also 
 
 On the Route tab, or in the menu beside the world map, you choose whether it is for herbs, ore or both.
 
-FarmScout also saves when and where you gathered each herb or ore during a session, at most 2000 per map. This stays on your computer and is meant for finding out how soon nodes come back. Nothing shows it yet.
+FarmScout also saves when and where you gathered each herb or ore during a session, at most 2000 per map. This stays on your computer unless you share it. It is also meant for finding out how soon nodes come back, which nothing shows yet.
+
+## Share my spots
+
+The Route tab has a button **Share my spots**. An addon can't send anything itself, so it gives you a link to [farmscout.pages.dev](https://farmscout.pages.dev). You open it in your browser, see your spots on a map there, and send them if you like. If the link gets too long, you get a code to paste into the page instead.
+
+It holds where you gathered, which herb or ore, and how often. It doesn't hold your name, realm, times, gold, or anything from GatherMate2. After you click "I sent them", the next link holds only new places. The places are meant for a map that comes with a later version of FarmScout.
 
 ## Map HUD
 
@@ -43,7 +50,7 @@ The dashed route, with arrows for the direction, goes through your richest areas
 
 ## Website
 
-The folder `website` is the page where players will send in their herb and ore spots. It isn't part of the addon, so leave it out of the release zip and the AddOns folder. Its own [README](website/README.md) says how it works.
+The folder `website` is the page where players send in their herb and ore spots. It isn't part of the addon, so leave it out of the release zip and the AddOns folder. Its own [README](website/README.md) says how it works.
 
 ## License
 

@@ -180,7 +180,7 @@ function ns.AddSpot(mapID, x, y, kind, itemID, count, isNewVisit)
 end
 
 -- One line for every herb or ore gathered, to find out later how soon they come back.
--- It stays on the player's computer. x and y go from 0 to 1000. node is the game's number
+-- It stays on the player's computer, unless they share it (Share.lua). x and y go from 0 to 1000. node is the game's number
 -- for this sort of herb or ore, and shard for the copy of the zone that the player was in.
 function ns.AddGather(mapID, x, y, kind, time, node, shard)
 	if not Counting() then
@@ -296,6 +296,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 			db.history = db.history or {}
 			db.spots = db.spots or {} -- Per map
 			db.gathers = db.gathers or {} -- Per map, see ns.AddGather
+			db.sharedUntil = db.sharedUntil or 0 -- Gathers up to this time were sent, see Share.lua
 			db.areas = db.areas or {} -- Per map, see Areas.lua
 			db.combat = db.combat or {} -- Per map, see Fights.lua. Before 1.0.0 it was db.fights,
 			-- which also counted the enemies that spawn from herbs and ore

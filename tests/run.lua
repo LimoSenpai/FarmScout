@@ -765,4 +765,40 @@ Same(ns.GetSetting("hudRing2"), false, "thin rings stay off"); Same(ns.GetSettin
 Same(ns.GetSetting("hudNodeRange"), 165, "range has a value again")
 ns.SetSetting("hudRing2", true); ns.SetSetting("hudNodeRange", 90); FarmScoutDB.settings.hudRing3, FarmScoutDB.settings.hudRing3Range = true, 200; ns = Load()
 Same(ns.GetSetting("hudRing2"), true, "taken over once"); Same(ns.GetSetting("hudRing3"), nil, "the third ring is gone"); Same(ns.GetSetting("hudNodeRange"), 90, "range is kept")
+-- Sharing: the code has the bytes that website/public/format.js describes. Here they stay unpacked
+Enum.CompressionMethod, Enum.CompressionLevel, Enum.Base64Variant = { Deflate = 0 }, { OptimizeForSize = 2 }, { StandardUrlSafe = 1 }
+local plain
+C_EncodingUtil = {
+	CompressString = function(text, method) assert(method == 0); plain = text; return text end,
+	EncodeBase64 = function(text, variant) assert(variant == 1); return ("A"):rep(math.ceil(#text / 3) * 4 - 2) .. "==" end,
+}
+local function Gather(time, x, y, kind, node) return { time = time, x = x, y = y, kind = kind, node = node, shard = 3 } end
+local function Hex(text) return (text:gsub(".", function(c) return ("%02x"):format(c:byte()) end)) end
+FarmScoutDB = nil; ns = Load(); ns.Open("route"); slash("share")
+local share = named.FarmScoutShare
+Same(share.intro.text:match("nothing to share") ~= nil, true, "nothing to share"); Same(share.sent:IsShown(), false, "nothing to send"); slash("share")
+FarmScoutDB.gathers = {
+	[300] = { Gather(12, 1000, 5, "ore", 70000), Gather(13, 1, 2, "herb", 400), Gather(14, 1, 2, "herb", 400), Gather(15, 0, 3, "herb", 400), Gather(16, 0, 3, "herb") },
+	[7] = { Gather(20, 10, 20, "ore", 5) },
+}
+slash("share"); Same(share:IsShown(), true, "share window")
+Same(Hex(plain), "0007" .. "01" .. "000005" .. "02" .. "0001" .. "002724" .. "01"
+	.. "012c" .. "02" .. "000190" .. "01" .. "0002" .. "000003" .. "01" .. "0003ea" .. "02" .. "011170" .. "02" .. "0001" .. "0f3e5d" .. "01", "bytes of the code")
+Same(share.intro.text:match("holds (.-)%."), "4 places in 2 zones", "what it holds"); Same(share.page:IsShown(), false, "a link needs no page")
+Same(share.code.box.text:match("^https://farmscout%.pages%.dev/#FS1%.A+$") ~= nil, true, "link")
+share.code.box.scripts.OnTextChanged(share.code.box, true); Same(#share.code.box.text > 30, true, "typing changes nothing")
+share.close.scripts.OnClick(); Same(FarmScoutDB.sharedUntil, 0, "not now")
+slash("share"); table.insert(FarmScoutDB.gathers[7], Gather(21, 11, 21, "ore", 5)); share.sent.scripts.OnClick()
+Same(FarmScoutDB.sharedUntil, 20, "sent"); Same(ns.UnsharedText(), "1 place you haven't shared yet.", "gathered meanwhile")
+slash("share"); Same(Hex(plain), "00070100000502000100" .. "2b0d01", "only what is new"); share.sent.scripts.OnClick()
+slash("share"); Same(share.intro.text:match("already shared") ~= nil, true, "all shared"); slash("share")
+-- A lot of finds: first the code instead of a link, then in parts
+FarmScoutDB.gathers = {}
+for map = 1, 8 do FarmScoutDB.gathers[map] = {}; for i = 1, 1500 do FarmScoutDB.gathers[map][i] = Gather(100 + i, i % 1000, map, "ore", 5) end end
+slash("share"); Same(share.page:IsShown(), true, "code"); Same(share.code.box.text:match("^FS1%.") ~= nil, true, "no address in it"); slash("share")
+for map = 9, 30 do FarmScoutDB.gathers[map] = {}; for i = 1, 1500 do FarmScoutDB.gathers[map][i] = Gather(100 + i, i % 1000, map, "ore", 5) end end
+slash("share"); Same(#share.code.box.text <= 120000, true, "not longer than the page takes")
+local parts = 0
+repeat share.sent.scripts.OnClick(); parts = parts + 1; slash("share") until not share.sent:IsShown()
+Same(parts > 1, true, "in parts"); Same(FarmScoutDB.sharedUntil, 1600, "all parts")
 realPrint("All tests passed")

@@ -672,6 +672,15 @@ local function Build()
 	window.hud = UI.Button(window, "Map HUD", 90, ns.ToggleHud)
 	window.hud:SetPoint("TOPRIGHT", -SIDE, -94)
 	UI.Tooltip(window.hud, "Map HUD", "A map around your character with herbs, ore and your route. Click again to close it.")
+	window.share = UI.Button(window, "Share my spots", 130, ns.ToggleShare)
+	window.share:SetPoint("RIGHT", window.hud, "LEFT", -6, 0)
+	window.share:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText("Share my spots", 1, 1, 1)
+		GameTooltip:AddLine("Send where you found herbs and ore, for the map that comes with FarmScout. " .. ns.UnsharedText(), nil, nil, nil, true)
+		GameTooltip:Show()
+	end)
+	window.share:SetScript("OnLeave", GameTooltip_Hide)
 
 	window.new = UI.Button(window, "New session", 110, function()
 		if ns.IsRunning() then
@@ -733,6 +742,7 @@ function ns.Refresh()
 		tab.button:SetOpen(key == currentTab)
 		tab.pane:SetShown(key == currentTab)
 	end
+	window.share:SetShown(currentTab == "route")
 	local tab, panel = tabs[currentTab], window.panel
 	local width, height = WIDTH, HEIGHT
 	if tab.GetWindowSize then

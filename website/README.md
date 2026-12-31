@@ -1,6 +1,6 @@
 # FarmScout website
 
-The page where players send in their herb and ore spots, so that a checked and merged map can come with FarmScout. It is planned for `farmscout.pages.dev`, on Cloudflare Pages. It is not online yet, and FarmScout has no button for it yet.
+The page where players send in their herb and ore spots, so that a checked and merged map can come with FarmScout. It is planned for `farmscout.pages.dev`, on Cloudflare Pages. It is not online yet, and The button "Share my spots" on FarmScout's Route tab makes the link (`Share.lua`).
 
 ## How it works
 
