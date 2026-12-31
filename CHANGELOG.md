@@ -13,7 +13,7 @@
 
 ### Improved
 
-- The route leads through the areas where gathering paid off most for the time you spent there, instead of to single spots.
+- Your route now takes you through your most profitable areas, not just to single spots.
 - Smaller maps in a zone, such as Silvermoon City in Eversong Woods, are part of the zone's route.
 - The Route tab follows you to another zone, and shows how often you gathered on this route and in the whole zone.
 - Every distance ring on the map HUD has its own switch and distance. There are two thin rings now instead of three.
