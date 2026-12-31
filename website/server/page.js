@@ -24,12 +24,15 @@ export function page(title, content) {
 </head>
 <body>
 <div class="page">
-	<a class="brand" href="/"><img src="/icon.png" alt="" width="40" height="40">FarmScout</a>
+	<header>
+		<a class="brand" href="/"><img src="/icon.png" alt="" width="40" height="40">FarmScout</a>
+		<nav><a href="/delete">Delete a collection</a><a class="get" href="https://addons.wago.io/addons/farmscout">Get FarmScout</a></nav>
+	</header>
 	<main class="stack narrow">
 <h1>${title}</h1>
 ${content}
 	</main>
-	<footer><a href="/privacy">Privacy</a><a href="/legal">Legal notice (Impressum)</a><a href="/delete">Delete a collection</a><a href="https://addons.wago.io/addons/farmscout">Get FarmScout</a></footer>
+	<footer><a href="/privacy">Privacy</a><a href="/legal">Legal notice (Impressum)</a></footer>
 </div>
 </body>
 </html>`, {
