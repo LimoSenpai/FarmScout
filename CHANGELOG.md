@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.1
+
+### Fixed
+
+- The lists for crafters no longer run for characters who have the profession at the highest level only in an older expansion.
+
 ## 1.4.0
 
 ### New

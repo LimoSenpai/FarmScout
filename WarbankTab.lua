@@ -1,6 +1,7 @@
 -- The Warband bank tab. At the left are the options for storing. In the middle is what is in
 -- the bank, or was at the last visit. At the right are the lists of what crafters take out,
--- one for each profession, for every character that has it at the highest level.
+-- one for each profession, for every character that has it at the highest level of
+-- the current expansion.
 local _, ns = ...
 
 local UI = ns.UI
@@ -165,9 +166,9 @@ end
 local function FirstCraft()
 	local learned
 	for _, craft in ipairs(ns.CRAFTS) do
-		if ns.IsMaxCraft(craft.id) then
+		if ns.IsMaxCraft(craft) then
 			return craft.id
-		elseif ns.GetCraftLevel(craft.id) then
+		elseif ns.GetCraftLevel(craft) then
 			learned = learned or craft.id
 		end
 	end
@@ -278,6 +279,7 @@ end
 
 function tab:Paint()
 	picked = picked or FirstCraft()
+	local pickedCraft
 	for _, control in ipairs(self.controls) do
 		control.Paint() -- The options window has the same ones
 	end
@@ -286,12 +288,14 @@ function tab:Paint()
 		button.line:SetShown(isPicked)
 		button.icon:SetAlpha(isPicked and 1 or 0.5)
 		if isPicked then
+			pickedCraft = craft
 			self.name:SetText(NameOf(craft))
 		end
 	end
-	local level, highest, line = ns.GetCraftLevel(picked)
-	self.level:SetText(not level and "This character doesn't have this profession."
-		or ("%s %d/%d: %s"):format(line, level, highest, ns.IsMaxCraft(picked) and "takes out here." or "not yet."))
+	local hasCraft, name, level, highest = ns.GetCraftLevel(pickedCraft)
+	self.level:SetText(not hasCraft and "This character doesn't have this profession."
+		or not level and name .. " not learned: takes nothing out."
+		or ("%s %d/%d: %s"):format(name, level, highest, level >= highest and "takes out here." or "not yet."))
 	UI.Fit(self.level, LIST_WIDTH - 20)
 
 	local found = {}

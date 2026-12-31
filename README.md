@@ -48,7 +48,7 @@ It fills up stacks that are already in the bank first. After that it uses empty 
 
 FarmScout can also take items out, for example materials for a crafter. Each crafting profession has its own list, for all your characters that have it at the highest level. The lists are on the Warband bank tab. The tab shows the reagents in the warband bank. Click one to add it, or drop one from your bags on the list, and type how many of it to have in the bags. When one of these characters opens a bank, FarmScout takes out what is missing. "Take out now" does the same while the bank is open. An empty list takes nothing out. Storing leaves the amounts on the list in the bags of these characters.
 
-The highest level is the one in the game's professions book, such as 100/100 in the newest expansion that the character has learned. If a character has two such professions with the same item, the larger amount counts.
+The highest level is the one of the current expansion, such as 100/100 in Midnight Alchemy. A character who only has it at the highest level in an older expansion takes nothing out. If a character has two such professions with the same item, the larger amount counts.
 
 The list shows the warband bank as it was when you last opened a bank, only with what professions need.
 

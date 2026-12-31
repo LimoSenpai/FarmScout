@@ -120,17 +120,18 @@ end
 -- What a crafter takes out
 -------------------------------------------------------------------------------
 
--- The professions that make things, by the number of their skill line
+-- The professions that make things, by the number of their skill line. line: the part of it
+-- that belongs to Midnight. A newer expansion has a higher number, see NewestLine.
 ns.CRAFTS = {
-	{ id = 171, name = "Alchemy" },
-	{ id = 164, name = "Blacksmithing" },
-	{ id = 333, name = "Enchanting" },
-	{ id = 202, name = "Engineering" },
-	{ id = 773, name = "Inscription" },
-	{ id = 755, name = "Jewelcrafting" },
-	{ id = 165, name = "Leatherworking" },
-	{ id = 197, name = "Tailoring" },
-	{ id = 185, name = "Cooking" },
+	{ id = 171, name = "Alchemy", line = 2906 },
+	{ id = 164, name = "Blacksmithing", line = 2907 },
+	{ id = 333, name = "Enchanting", line = 2909 },
+	{ id = 202, name = "Engineering", line = 2910 },
+	{ id = 773, name = "Inscription", line = 2913 },
+	{ id = 755, name = "Jewelcrafting", line = 2914 },
+	{ id = 165, name = "Leatherworking", line = 2915 },
+	{ id = 197, name = "Tailoring", line = 2918 },
+	{ id = 185, name = "Cooking", line = 2908 },
 }
 
 -- The list of a profession, for all characters: amounts by item, to have in the bags.
@@ -139,31 +140,75 @@ function ns.GetTakeOut(craftID)
 	return ns.db.takeOut[craftID]
 end
 
--- The level of this character in a profession, the highest one, and what it is a level in
--- ("Midnight Alchemy"). It is the same as in the game's professions book. Nil if not learned.
-function ns.GetCraftLevel(craftID)
-	local first, second, _, _, cooking = GetProfessions()
-	for _, index in pairs({ first or false, second or false, cooking or false }) do
-		if index then
-			local name, _, level, highest, _, _, id, _, _, _, line = GetProfessionInfo(index)
-			if id == craftID then
-				return level, highest, line or name
+local newestLines -- By profession, once the game has told them
+
+-- Each expansion has its own part of a profession, with its own level. This is the number of
+-- the newest one, whether this character has learned it or not.
+local function NewestLine(craft)
+	if not newestLines then
+		local all = C_TradeSkillUI.GetAllProfessionTradeSkillLines()
+		if not all or #all == 0 then
+			return craft.line
+		end
+		newestLines = {}
+		for _, line in ipairs(all) do
+			local info = C_TradeSkillUI.GetProfessionInfoBySkillLineID(line)
+			local parent = info and info.parentProfessionID
+			if parent then
+				newestLines[parent] = math.max(newestLines[parent] or 0, line)
 			end
 		end
 	end
+	return math.max(newestLines[craft.id] or 0, craft.line)
 end
 
-function ns.IsMaxCraft(craftID)
-	local level, highest = ns.GetCraftLevel(craftID)
+-- Returns whether this character has a profession, the name of its part for the current
+-- expansion ("Midnight Alchemy"), and the level and the highest level in that part. Without
+-- the levels, that part isn't learned, or the game doesn't tell.
+function ns.GetCraftLevel(craft)
+	local first, second, _, _, cooking = GetProfessions()
+	local hasCraft, level, highest, learnedName = false, nil, nil, nil
+	for _, index in pairs({ first or false, second or false, cooking or false }) do
+		if index then
+			local _, _, itsLevel, itsHighest, _, _, id, _, _, _, name = GetProfessionInfo(index)
+			if id == craft.id then
+				hasCraft, level, highest, learnedName = true, itsLevel, itsHighest, name
+			end
+		end
+	end
+
+	local line = NewestLine(craft)
+	local name = C_TradeSkillUI.GetTradeSkillDisplayName(line)
+	local info = C_TradeSkillUI.GetProfessionInfoBySkillLineID(line)
+	if not name or name == "" then
+		name = info and info.professionName or craft.name
+	end
+	if not hasCraft then
+		return false, name
+	end
+	-- The professions book has the level of the newest part that this character has learned,
+	-- which can be one of an older expansion. So it only counts if the name is the same.
+	local otherName = info and info.professionName ~= C_TradeSkillUI.GetTradeSkillDisplayName(craft.id) and info.professionName
+	if learnedName and (learnedName == name or learnedName == otherName) then
+		return true, name, level, highest
+	elseif info and (info.skillLevel or 0) > 0 and (info.maxSkillLevel or 0) > 0 then
+		return true, name, info.skillLevel, info.maxSkillLevel
+	end
+	return true, name
+end
+
+function ns.IsMaxCraft(craft)
+	local _, _, level, highest = ns.GetCraftLevel(craft)
 	return level ~= nil and highest > 0 and level >= highest
 end
 
 -- What this character should have in the bags: the lists of the professions that it has at
--- the highest level. If two of them have the same item, the larger amount counts.
+-- the highest level of the current expansion. If two of them have the same item, the larger
+-- amount counts.
 function ns.GetNeeded()
 	local needed = {}
 	for _, craft in ipairs(ns.CRAFTS) do
-		if ns.IsMaxCraft(craft.id) then
+		if ns.IsMaxCraft(craft) then
 			for itemID, amount in pairs(ns.GetTakeOut(craft.id)) do
 				needed[itemID] = math.max(needed[itemID] or 0, amount)
 			end
